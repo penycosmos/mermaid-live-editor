@@ -21,11 +21,7 @@ const missingTextPixels = (page: Page, png?: string) =>
         image.onerror = () => reject(new Error('Exported image could not be loaded'));
         image.src = source;
       });
-    const previewBox = document.querySelector('#container svg')?.getBoundingClientRect();
-    // SVG downloads retain the preview's pan/zoom transform instead of a viewBox.
-    const viewBox =
-      svg.getAttribute('viewBox')?.split(/[ ,]+/).map(Number) ??
-      (previewBox && [0, 0, previewBox.width, previewBox.height]);
+    const viewBox = svg.getAttribute('viewBox')?.split(/[ ,]+/).map(Number);
     if (!viewBox) throw new Error('Exported SVG has no viewBox');
     svg.setAttribute('viewBox', viewBox.join(' '));
     svg.setAttribute('width', String(Math.trunc(viewBox[2] * 2)));
@@ -103,6 +99,14 @@ test.describe('Check actions', () => {
 
 test('手绘 PNG 的文字横向位置与画板一致', async ({ page }, testInfo) => {
   await page.emulateMedia({ colorScheme: 'light' });
+  // 保存缩放工具接管之前的画板，用独立的原始画幅比对导出像素。
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      const svg = document.querySelector('#container > svg#graph-div[viewBox]');
+      if (svg)
+        document.documentElement.dataset.naturalSketch = new XMLSerializer().serializeToString(svg);
+    }).observe(document, { childList: true, subtree: true });
+  });
   await page.goto(
     `/edit#${serializeState({
       ...defaultState,
@@ -112,13 +116,17 @@ test('手绘 PNG 的文字横向位置与画板一致', async ({ page }, testInf
     })}`
   );
   await expect(page.locator('#container > svg#graph-div foreignObject')).toBeVisible();
+  const preview = await page.locator('#container > svg').elementHandle();
   await page.evaluate(() => {
     const drawImage = CanvasRenderingContext2D.prototype.drawImage;
     CanvasRenderingContext2D.prototype.drawImage = function (image, ...coordinates: number[]) {
       if (image instanceof HTMLImageElement && image.src.startsWith('data:image/svg+xml')) {
         const source = document.querySelector<SVGSVGElement>('#container svg');
         if (!source) throw new Error('画板中没有图表');
-        const svg = source.cloneNode(true) as SVGSVGElement;
+        const markup = document.documentElement.dataset.naturalSketch;
+        if (!markup) throw new Error('未记录原始手绘画幅');
+        const svg = new DOMParser().parseFromString(markup, 'image/svg+xml').querySelector('svg');
+        if (!svg) throw new Error('无法读取原始画幅');
         const style = getComputedStyle(source);
         svg.style.fontFamily = style.fontFamily;
         svg.style.letterSpacing = style.letterSpacing;
@@ -136,6 +144,9 @@ test('手绘 PNG 的文字横向位置与画板一致', async ({ page }, testInf
   const file = testInfo.outputPath('文字位置.png');
   await (await pending).saveAs(file);
   const actual = (await readFile(file)).toString('base64');
+  expect(await preview?.evaluate((svg) => svg === document.querySelector('#container > svg'))).toBe(
+    true
+  );
   const positions = await page.evaluate(async (actual) => {
     const reference = document.documentElement.dataset.previewSvg;
     if (!reference) throw new Error('没有保存导出时的画板图表');

@@ -200,7 +200,7 @@ describe('wheel zoom', () => {
       frame(interval);
     }
     settle();
-    expect(instance.getZoom()).toBeCloseTo(1.2 ** 5, 10);
+    expect(instance.getZoom()).toBeCloseTo(1.1 ** 5, 10);
   });
 
   it.each([
@@ -210,8 +210,8 @@ describe('wheel zoom', () => {
   ])('normalizes delta %i in mode %i', (delta, mode) => {
     wheel(-delta, mode);
     settle();
-    expect(instance.getZoom()).toBeCloseTo(1.2, 10);
-    expect(instance.zoomAtPoint).toHaveBeenLastCalledWith(1.2, { x: 100, y: 100 });
+    expect(instance.getZoom()).toBeCloseTo(1.1, 10);
+    expect(instance.zoomAtPoint).toHaveBeenLastCalledWith(1.1, { x: 100, y: 100 });
     wheel(delta, mode);
     settle();
     expect(instance.getZoom()).toBeCloseTo(1, 10);
@@ -221,9 +221,9 @@ describe('wheel zoom', () => {
     wheel();
     frame(1000 / hz);
     expect(instance.getZoom()).toBeGreaterThan(1);
-    expect(instance.getZoom()).toBeLessThan(1.2);
+    expect(instance.getZoom()).toBeLessThan(1.1);
     for (let i = 1; i < hz / 10 + 1; i++) frame(1000 / hz);
-    expect(instance.getZoom()).toBeCloseTo(1.2, 10);
+    expect(instance.getZoom()).toBeCloseTo(1.1, 10);
     settle();
   });
 
@@ -235,7 +235,7 @@ describe('wheel zoom', () => {
     frame(20);
     expect(instance.getZoom()).toBeLessThan(current);
     settle();
-    expect(instance.getZoom()).toBeCloseTo(current / 1.2, 10);
+    expect(instance.getZoom()).toBeCloseTo(current / 1.1, 10);
   });
 
   it('clamps accumulated targets at both zoom limits', () => {
@@ -264,7 +264,7 @@ describe('wheel zoom', () => {
   it('applies the same target immediately for reduced motion', () => {
     reducedMotion = true;
     wheel();
-    expect(instance.getZoom()).toBe(1.2);
+    expect(instance.getZoom()).toBe(1.1);
     settle();
     expect(instance.zoomAtPoint).toHaveBeenCalledOnce();
   });
@@ -314,12 +314,12 @@ describe('smooth wheel rendering', () => {
     expect(readMatrix).toHaveBeenCalledOnce();
     const [pan, zoom] = changed.mock.lastCall ?? [];
     expect(zoom).toBeGreaterThan(1);
-    expect(zoom).toBeLessThan(1.2);
+    expect(zoom).toBeLessThan(1.1);
     expect(pan.x).toBeCloseTo(100 * (1 - zoom), 8);
     expect(pan.y).toBeCloseTo(100 * (1 - zoom), 8);
     settle();
-    expect(instance.getZoom()).toBeCloseTo(1.2, 10);
-    expect(instance.getPan()).toEqual({ x: expect.closeTo(-20, 8), y: expect.closeTo(-20, 8) });
+    expect(instance.getZoom()).toBeCloseTo(1.1, 10);
+    expect(instance.getPan()).toEqual({ x: expect.closeTo(-10, 8), y: expect.closeTo(-10, 8) });
     expect(svg.style.transform).toBe('');
     expect(svg.style.willChange).toBe('');
   });
@@ -347,13 +347,13 @@ describe('smooth wheel rendering', () => {
     frame(1000 / hz);
     wheel();
     settle();
-    expect(instance.getZoom()).toBeCloseTo(1.44, 10);
+    expect(instance.getZoom()).toBeCloseTo(1.1 ** 2, 10);
     wheel(-300);
     frame(1000 / hz);
     const zoom = changed.mock.lastCall?.[1];
     wheel(100);
     settle();
-    expect(instance.getZoom()).toBeCloseTo(zoom / 1.2, 10);
+    expect(instance.getZoom()).toBeCloseTo(zoom / 1.1, 10);
   });
 
   it.each(['pointerdown', 'zoomIn', 'zoomOut', 'reset', 'resize', 'restore'])(
@@ -382,7 +382,7 @@ describe('smooth wheel rendering', () => {
     expect(svg.style.transform).not.toBe('');
     container.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, clientX: 700, clientY: 550 }));
     settle();
-    expect(instance.getZoom()).toBeCloseTo(1.44, 10);
+    expect(instance.getZoom()).toBeCloseTo(1.1 ** 2, 10);
     expect(svg.style.transform).toBe('');
   });
 
@@ -435,7 +435,7 @@ describe('smooth wheel rendering', () => {
     state.setWheelRenderMode('smooth');
     wheel();
     settle();
-    expect(instance.getZoom()).toBeCloseTo(1.2, 10);
+    expect(instance.getZoom()).toBeCloseTo(1.1, 10);
     expect(svg.style.transform).toBe('translateX(20px)');
   });
 
@@ -443,7 +443,7 @@ describe('smooth wheel rendering', () => {
     state.setWheelRenderMode('smooth');
     reducedMotion = true;
     wheel();
-    expect(instance.getZoom()).toBe(1.2);
+    expect(instance.getZoom()).toBe(1.1);
     expect(svg.style.transform).toBe('');
     settle();
     reducedMotion = false;
@@ -452,7 +452,7 @@ describe('smooth wheel rendering', () => {
     reducedMotion = true;
     wheel();
     settle();
-    expect(instance.getZoom()).toBeCloseTo(1.2 ** 3, 10);
+    expect(instance.getZoom()).toBeCloseTo(1.1 ** 3, 10);
     expect(svg.style.transform).toBe('');
   });
 });

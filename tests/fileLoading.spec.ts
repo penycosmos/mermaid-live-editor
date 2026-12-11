@@ -1,6 +1,5 @@
 import { defaultState } from '$/constants';
 import { expect, test, type Page } from '@playwright/test';
-import { cmd } from './utils';
 
 declare global {
   interface Window {
@@ -68,7 +67,7 @@ for (const operation of ['new', 'template', 'history', 'typing']) {
     if (operation === 'typing') {
       await page.getByRole('button', { name: '代码编辑', exact: true }).click();
       await page.getByRole('textbox', { name: 'Editor content', exact: true }).focus();
-      await page.keyboard.press(`${cmd}+End`);
+      await page.keyboard.press('Control+End');
       await page.keyboard.type(' ');
       await expect.poll(() => storedCode(page)).toBe(`${defaultState.code} `);
     }

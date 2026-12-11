@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { isLocalResource, keepDiagramLocal, localCss } from './offline';
 
 describe('offline resources', () => {
@@ -20,6 +20,21 @@ describe('offline resources', () => {
     );
     expect(css).toContain('#paint');
     expect(css).not.toContain('outside.invalid');
+  });
+
+  it('一次绘图只解析一次相同的内联样式', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<b style="color:red"></b><i style="color:red"></i>';
+    const parse = vi.spyOn(CSSStyleSheet.prototype, 'replaceSync');
+    try {
+      keepDiagramLocal(root);
+      expect(parse).toHaveBeenCalledTimes(1);
+      expect(root.firstElementChild?.getAttribute('style')).toBe(
+        root.lastElementChild?.getAttribute('style')
+      );
+    } finally {
+      parse.mockRestore();
+    }
   });
 
   it('removes external HTML/SVG links and images from the copy', () => {

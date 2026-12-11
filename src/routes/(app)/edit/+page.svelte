@@ -22,6 +22,7 @@
     replaceInputState,
     updateCode,
     updateCodeStore,
+    refreshLinks,
     urls,
     validatedState
   } from '$/util/state.svelte';
@@ -54,6 +55,7 @@
   let fileInput: HTMLInputElement;
   let fileReadId = 0;
   let fileName = $state('未命名图表.mmd');
+  let diagramView: View;
   const panZoomState = new PanZoomState();
   const panels = [
     { id: 'code', label: '代码', icon: Code2 },
@@ -150,7 +152,7 @@
         data-testid={TID.themeToggleButton}
         title="切换为{mode.current === 'dark' ? '浅色' : '深色'}主题"
         onclick={() => setMode(mode.current === 'dark' ? 'light' : 'dark')}><ThemeIcon /></Button>
-      <Actions />
+      <Actions getDiagram={() => diagramView.getExportDiagram()} />
     </div>
     <input
       class="hidden"
@@ -286,12 +288,16 @@
 {#snippet canvas()}
   <div class="canvas-shell relative h-full overflow-hidden">
     <div class="h-full px-3 pt-4 pb-20">
-      <View {panZoomState} shouldShowGrid={validatedState.current.grid} />
+      <View bind:this={diagramView} {panZoomState} shouldShowGrid={validatedState.current.grid} />
     </div>
     <div class="pointer-events-none absolute inset-x-0 bottom-5 flex justify-center px-2">
       <div
         class="canvas-dock pointer-events-auto flex items-center rounded-xl border bg-card/95 p-1 shadow-sm backdrop-blur-sm">
-        <PanZoomToolbar {panZoomState} fullScreenHref={urls.current.view} compact />
+        <PanZoomToolbar
+          {panZoomState}
+          fullScreenHref={urls.current.view}
+          getFullScreenHref={() => refreshLinks().view}
+          compact />
         <span class="mx-1 h-5 w-px bg-border"></span>
         <SyncRoughToolbar />
       </div>

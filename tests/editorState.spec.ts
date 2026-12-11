@@ -9,6 +9,9 @@ for (const mobile of [false, true]) {
     test(`${mobile ? 'mobile' : 'desktop'} ${field} preserves undo across sidebar changes`, async ({
       page
     }) => {
+      // 桌面浏览器配置模拟 Windows，手机编辑器使用宿主系统的快捷键。
+      const modifier = mobile ? cmd : 'Control';
+      const documentEnd = modifier === 'Meta' ? 'Meta+ArrowDown' : 'Control+End';
       await page.setViewportSize({ width: mobile ? 390 : 1280, height: 900 });
       await page.goto('/edit');
       await expect(page.locator('#view svg')).toBeVisible();
@@ -23,9 +26,9 @@ for (const mobile of [false, true]) {
       const original = await storedText(page, field);
       await editor.focus();
       // Loading a document must not become an undoable user edit.
-      await page.keyboard.press(`${cmd}+z`);
+      await page.keyboard.press(`${modifier}+z`);
       await expect.poll(() => storedText(page, field)).toBe(original);
-      await page.keyboard.press(`${cmd}+End`);
+      await page.keyboard.press(documentEnd);
       await page.keyboard.type(' ');
       await expect.poll(() => storedText(page, field)).toBe(`${original} `);
       for (const nextPanel of ['收起侧栏', '本地历史', '图表模板']) {
@@ -34,21 +37,21 @@ for (const mobile of [false, true]) {
         await openCode.click();
         await expect(editorRoot).toBeVisible();
         await editor.focus();
-        await page.keyboard.press(`${cmd}+z`);
+        await page.keyboard.press(`${modifier}+z`);
         await expect.poll(() => storedText(page, field)).toBe(original);
-        await page.keyboard.press(`${cmd}+Shift+z`);
+        await page.keyboard.press(`${modifier}+Shift+z`);
         await expect.poll(() => storedText(page, field)).toBe(`${original} `);
       }
       const otherField = field === 'code' ? 'mermaid' : 'code';
       const otherOriginal = await storedText(page, otherField);
       await page.getByRole('tab', { name: field === 'code' ? '渲染配置' : '图表代码' }).click();
       await editor.focus();
-      await page.keyboard.press(`${cmd}+End`);
+      await page.keyboard.press(documentEnd);
       await page.keyboard.type('  ');
       await expect.poll(() => storedText(page, otherField)).toBe(`${otherOriginal}  `);
       await page.getByRole('tab', { name: field === 'code' ? '图表代码' : '渲染配置' }).click();
       await editor.focus();
-      await page.keyboard.press(`${cmd}+z`);
+      await page.keyboard.press(`${modifier}+z`);
       await expect.poll(() => storedText(page, field)).toBe(original);
       expect(await storedText(page, otherField)).toBe(`${otherOriginal}  `);
     });

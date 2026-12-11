@@ -13,13 +13,21 @@
     /** Embed/narrow frames: keep zoom buttons visible below the `sm` breakpoint. */
     compact = false,
     fullScreenHref,
+    getFullScreenHref,
     panZoomState
   }: {
     compact?: boolean;
     /** When set, shows a "全屏查看" button linking here. Omit for store-free embeds. */
     fullScreenHref?: string;
+    getFullScreenHref?: () => string;
     panZoomState: PanZoomState;
   } = $props();
+
+  const refreshHref = (event: Event) => {
+    if (getFullScreenHref && event.currentTarget instanceof HTMLAnchorElement) {
+      event.currentTarget.href = getFullScreenHref();
+    }
+  };
 
   const zoomClass = $derived(compact ? undefined : 'hidden sm:block');
   let renderMode: WheelRenderMode = $derived(panZoomState.wheelRenderMode);
@@ -94,6 +102,9 @@
               size="icon"
               aria-label="全屏查看"
               href={fullScreenHref}
+              onclick={refreshHref}
+              onauxclick={refreshHref}
+              oncontextmenu={refreshHref}
               target="_blank">
               <ExpandIcon />
             </Button>

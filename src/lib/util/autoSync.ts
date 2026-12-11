@@ -1,43 +1,38 @@
-import debounce from 'lodash-es/debounce';
+// 每个画布只保留正在绘制的一版和最新的待绘版本。
+export class RenderQueue {
+  private next?: () => Promise<void>;
+  private running?: Promise<void>;
+  private timer?: ReturnType<typeof setTimeout>;
 
-let shouldSync = true;
-let updater: () => void;
-let renderPromise: Promise<void> | undefined;
-let resolveRenderPromise: (() => void) | undefined;
-const renderDelay = 1000;
-const slowRenderThreshold = 150;
-
-const debouncedRender = debounce(() => {
-  shouldSync = true;
-  updater();
-}, renderDelay);
-
-export const recordRenderTime = (renderTimeMs: number, updaterFunction: () => void): void => {
-  resolveRenderPromise?.();
-  updater = updaterFunction;
-  const isSlow = renderTimeMs > slowRenderThreshold;
-  if (!shouldSync) {
-    debouncedRender();
-  }
-  shouldSync = !isSlow;
-};
-
-export const shouldRefreshView = (): boolean => {
-  if (!renderPromise) {
-    renderPromise = new Promise((resolve) => {
-      resolveRenderPromise = () => {
-        renderPromise = undefined;
-        resolve();
-      };
-    });
+  schedule(draw: () => Promise<void>, delay = 0) {
+    this.cancel();
+    this.next = draw;
+    if (delay) this.timer = setTimeout(() => this.flush(), delay);
+    else void this.flush();
   }
 
-  if (!shouldSync) {
-    debouncedRender();
+  cancel() {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.next = undefined;
   }
-  return shouldSync;
-};
 
-export const waitForRender = (): Promise<void> => {
-  return renderPromise ?? Promise.resolve();
-};
+  flush() {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    if (this.next && !this.running) {
+      this.running = Promise.resolve().then(async () => {
+        try {
+          while (this.next && this.timer === undefined) {
+            const draw = this.next;
+            this.next = undefined;
+            await draw();
+          }
+        } finally {
+          this.running = undefined;
+        }
+      });
+    }
+    return this.running;
+  }
+}

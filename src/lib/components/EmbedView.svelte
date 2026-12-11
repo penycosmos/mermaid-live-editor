@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { RenderQueue } from '$/util/autoSync';
   import { TID } from '$/constants';
   import type { PanZoomState } from '$/util/panZoom';
   import { renderAndPlaceDiagram } from '$/util/renderView';
-  import FontAwesome, { mayContainFontAwesome } from '$lib/components/FontAwesome.svelte';
   import uniqueID from 'lodash-es/uniqueId';
   import type { MermaidConfig } from 'mermaid';
   import { onDestroy } from 'svelte';
@@ -32,7 +32,6 @@
 
   let container: HTMLDivElement | undefined = $state();
   let error = $state<string | undefined>();
-  let waitForFontAwesomeToLoad: FontAwesome['waitForFontAwesomeToLoad'] | undefined = $state();
 
   const renderDiagram = async (
     currentCode: string,
@@ -46,31 +45,27 @@
     }
     const seq = renderSeq;
     try {
-      if (mayContainFontAwesome(currentCode)) {
-        await waitForFontAwesomeToLoad?.();
-      }
-      if (seq !== renderSeq || !container?.isConnected) return;
-      const { graphDiv } = await renderAndPlaceDiagram({
+      const diagram = await renderAndPlaceDiagram({
         code: currentCode,
         config: currentConfig,
         container,
+        isCurrent: () => seq === renderSeq && !!container?.isConnected,
         rough: currentRough,
         viewId: uniqueID('embed-graph-')
       });
       if (seq !== renderSeq || !container?.isConnected) return;
-      if (graphDiv) {
-        panZoomState.updateElement(graphDiv, { pan: currentPan, zoom: currentZoom });
+      if (diagram) {
+        panZoomState.updateElement(diagram.graphDiv, { pan: currentPan, zoom: currentZoom });
       }
       error = undefined;
     } catch (error_) {
-      console.error('embed render failed', error_);
+      if (seq !== renderSeq) return;
+      console.error('嵌入图表绘制失败', error_);
       error = error_ instanceof Error ? error_.message : String(error_);
     }
   };
 
-  // Queue renders to avoid racing when code/config change quickly. Each queued
-  // render is skipped if a newer one superseded it while it waited (latest wins).
-  let pendingRender = Promise.resolve();
+  const queue = new RenderQueue();
   let renderSeq = 0;
   $effect(() => {
     // Read every render input synchronously so prop updates re-trigger the effect.
@@ -80,23 +75,19 @@
     const currentPan = pan;
     const currentZoom = zoom;
     void container;
-    const seq = ++renderSeq;
+    renderSeq++;
     panZoomState.cancelPendingChanges();
-    pendingRender = pendingRender.then(() => {
-      if (seq !== renderSeq) {
-        return;
-      }
-      return renderDiagram(currentCode, currentConfig, currentRough, currentPan, currentZoom);
-    });
+    queue.schedule(() =>
+      renderDiagram(currentCode, currentConfig, currentRough, currentPan, currentZoom)
+    );
   });
 
   onDestroy(() => {
     renderSeq++;
+    queue.cancel();
     panZoomState.destroy();
   });
 </script>
-
-<FontAwesome bind:waitForFontAwesomeToLoad />
 
 <div
   id="embed-view"

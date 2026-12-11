@@ -56,6 +56,7 @@ export const keepDiagramLocal = (root: Element): void => {
   root
     .querySelectorAll('script, iframe, object, embed, link, base, meta, animate, set')
     .forEach((node) => node.remove());
+  const styles = new Map<string, string>();
   for (const element of [root, ...root.querySelectorAll('*')]) {
     for (const attribute of Array.from(element.attributes)) {
       const name = attribute.name.toLowerCase();
@@ -73,11 +74,15 @@ export const keepDiagramLocal = (root: Element): void => {
         element.removeAttributeNode(attribute);
       }
     }
-    if (element.hasAttribute('style'))
-      element.setAttribute(
-        'style',
-        localCss(`x{${element.getAttribute('style')}}`).replace(/^x\s*\{|\}$/g, '')
-      );
+    const style = element.getAttribute('style');
+    if (style !== null) {
+      let clean = styles.get(style);
+      if (clean === undefined) {
+        clean = localCss(`x{${style}}`).replace(/^x\s*\{|\}$/g, '');
+        styles.set(style, clean);
+      }
+      element.setAttribute('style', clean);
+    }
     if (element.localName === 'style') element.textContent = localCss(element.textContent ?? '');
   }
 };

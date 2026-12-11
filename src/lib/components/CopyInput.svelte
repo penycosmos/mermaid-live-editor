@@ -6,10 +6,17 @@
 
   let {
     value,
+    getValue = () => value,
     label = 'Copy',
     type = 'url',
     testID
-  }: { value: string; label?: string; type?: InputType; testID?: string } = $props();
+  }: {
+    value: string;
+    getValue?: () => string;
+    label?: string;
+    type?: InputType;
+    testID?: string;
+  } = $props();
 </script>
 
 <div class="flex w-full items-center gap-2">
@@ -21,5 +28,5 @@
       event.currentTarget.setSelectionRange(0, event.currentTarget.value.length);
     }} />
 
-  <CopyButton onclick={() => copyToClipboard(value)} {label} />
+  <CopyButton onclick={() => copyToClipboard(getValue())} {label} />
 </div>

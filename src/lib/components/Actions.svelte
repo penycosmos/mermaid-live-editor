@@ -4,13 +4,15 @@
   import { Input } from '$/components/ui/input';
   import * as ToggleGroup from '$/components/ui/toggle-group';
   import { TID } from '$/constants';
-  import { waitForRender } from '$/util/autoSync';
+  import type View from './View.svelte';
   import { prepareExportSvg } from '$/util/exportSvg';
-  import { inputState, updateCodeStore, validatedState } from '$/util/state.svelte';
+  import { validatedState } from '$/util/state.svelte';
   import { notify } from '$/util/notify';
   import { toBase64 } from 'js-base64';
   import dayjs from 'dayjs';
   import { Download, Copy, Image as ImageIcon, FileImage } from 'lucide-svelte';
+
+  let { getDiagram }: { getDiagram: View['getExportDiagram'] } = $props();
 
   let imageSizeMode = $state<'auto' | 'width' | 'height'>('auto');
   let imageSize = $state(1080);
@@ -32,20 +34,13 @@
       notify('图片尺寸须为 3 至 10000 像素');
       return;
     }
-    const panZoom = inputState.panZoom;
     exporting = true;
     try {
-      updateCodeStore({ panZoom: false });
-      // State validation is asynchronous; allow the new viewport to reach the render queue.
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      await waitForRender();
-      const source = document.querySelector<SVGSVGElement>('#container svg');
-      if (!source) throw new Error('没有可导出的图表');
-      const svg = await prepareExportSvg(source, inputState.rough);
-      const box = source.getBoundingClientRect();
-      const viewBox = source.viewBox.baseVal;
-      const width = viewBox.width || box.width;
-      const height = viewBox.height || box.height;
+      const { graphDiv, copy, rough } = await getDiagram();
+      const svg = await prepareExportSvg(graphDiv, rough, copy());
+      const box = graphDiv.getBoundingClientRect();
+      const width = svg.viewBox.baseVal.width || box.width;
+      const height = svg.viewBox.baseVal.height || box.height;
       const canvas = document.createElement('canvas');
       canvas.width =
         imageSizeMode === 'width'
@@ -88,7 +83,6 @@
     } catch (error) {
       notify(error instanceof Error ? error.message : '导出失败');
     } finally {
-      updateCodeStore({ panZoom });
       exporting = false;
     }
   };

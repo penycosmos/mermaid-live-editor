@@ -138,6 +138,21 @@ test('blocks external content and navigation while keeping the original source',
   expect(external).toEqual([]);
 });
 
+test('预览按图表内容加载本地图标字体', async ({ page }) => {
+  const loadedFonts = () =>
+    page.evaluate(() =>
+      Array.from(document.fonts)
+        .filter((face) => face.status === 'loaded' && face.family.includes('Font Awesome 7'))
+        .map((face) => [face.family.replaceAll('"', ''), face.weight])
+    );
+  await page.goto(`/embed#code:${encodeURIComponent(code)}`);
+  await expect(page.locator('#embed-container .node')).toHaveCount(2);
+  expect(await loadedFonts()).toEqual([]);
+  await page.goto(`/embed#code:${encodeURIComponent('flowchart LR\n A[fa:fa-car 汽车]')}`);
+  await expect(page.locator('#embed-container .fa-car')).toBeVisible();
+  expect(await loadedFonts()).toEqual([['Font Awesome 7 Free', '900']]);
+});
+
 test('exports a self-contained SVG with local icon fonts', async ({ page }, testInfo) => {
   const external = await auditNetwork(page);
   await page.goto('/edit');

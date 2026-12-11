@@ -189,7 +189,7 @@ for (const renderMode of ['crisp', 'smooth']) {
       await page.mouse.wheel(0, -120);
       await expect
         .poll(async () => (await storedState(page)).zoom ?? 0)
-        .toBeCloseTo(0.875 * 1.2 ** 1.2, 6);
+        .toBeCloseTo(0.875 * 1.1 ** 1.2, 6);
 
       const wheelZoom = (await storedState(page)).zoom ?? 0;
       await page.getByRole('button', { name: '放大', exact: true }).click();
@@ -288,7 +288,7 @@ test.describe('high DPI wheel zoom', () => {
       // Chromium's emulated high-DPI wheel input is converted to CSS pixels.
       const wheelDelta = 100 * (await page.evaluate(() => devicePixelRatio));
       await page.mouse.wheel(0, -wheelDelta);
-      await expect.poll(async () => (await scale()) / before.scale).toBeCloseTo(1.2, 6);
+      await expect.poll(async () => (await scale()) / before.scale).toBeCloseTo(1.1, 6);
       await expect
         .poll(() =>
           viewport.evaluate((element) => (element as SVGGElement).ownerSVGElement?.style.transform)
@@ -308,7 +308,7 @@ test.describe('high DPI wheel zoom', () => {
       expect(after.x).toBeCloseTo(before.x, 2);
       expect(after.y).toBeCloseTo(before.y, 2);
       expect(
-        after.samples.filter((value) => value > before.scale && value < before.scale * 1.199)
+        after.samples.filter((value) => value > before.scale && value < before.scale * 1.099)
       ).not.toHaveLength(0);
       await page.mouse.wheel(0, wheelDelta);
       await expect.poll(async () => (await scale()) / before.scale).toBeCloseTo(1, 6);

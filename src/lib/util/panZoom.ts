@@ -192,7 +192,7 @@ export class PanZoomState {
     const direction = Math.sign(steps);
     // Accumulate notches regardless of their timing; reverse from the current view.
     const base = this.wheel?.direction === direction ? this.wheel.target : from;
-    const target = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, base * 1.2 ** steps));
+    const target = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, base * 1.1 ** steps));
     this.wheel = {
       clientX: event.clientX,
       clientY: event.clientY,

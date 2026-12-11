@@ -9,9 +9,9 @@
   import { isDarkTheme, type EmbedMode } from '$/util/embed';
   import { EMBED_IFRAME_SANDBOX, buildEmbedSnippets, buildEmbedUrls } from '$/util/embedCode';
   import { silentlySanitizeConfig } from '$/util/sanitize';
-  import { validatedState } from '$/util/state.svelte';
+  import { refreshLinks, urls, validatedState } from '$/util/state.svelte';
   import { copyToClipboard } from '$/util/util';
-  import { asset, base, resolve } from '$app/paths';
+  import { asset, base } from '$app/paths';
   import { Link2 } from 'lucide-svelte';
   import CodeIcon from '~icons/material-symbols/code';
   import ShareIcon from '~icons/material-symbols/share';
@@ -50,6 +50,7 @@
 <Dialog.Root
   onOpenChange={(open) => {
     if (!open) return;
+    refreshLinks();
     theme = sanitizedConfig.theme ?? 'default';
     look = sanitizedConfig.look ?? 'classic';
     mode = isDarkTheme(theme) ? 'dark' : 'light';
@@ -73,7 +74,8 @@
           当前图表链接
         </h2>
         <CopyInput
-          value={`${window.location.origin}${resolve('/edit', {})}#${validatedState.current.serialized}`} />
+          value={window.location.origin + urls.current.edit}
+          getValue={() => window.location.origin + refreshLinks().edit} />
         <Dialog.Description>图表内容保存在链接中，不会上传至外部服务。</Dialog.Description>
       </div>
       <Separator />

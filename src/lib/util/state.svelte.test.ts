@@ -2,13 +2,14 @@ import type { State } from '$lib/types';
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as mermaidUtil from './mermaid';
-import { deserializeState } from './serde';
+import { deserializeState, pakoSerde } from './serde';
 import {
   clearDefaultThemeConfig,
   defaultState,
   getCodeRevision,
   inputState,
   loadState,
+  refreshLinks,
   replaceInputState,
   toggleDarkTheme,
   updateCode,
@@ -162,6 +163,20 @@ describe('viewport updates reuse content validation', () => {
     expect(parse).not.toHaveBeenCalled();
   });
 
+  it('连续平移只在读取最新链接时压缩一次', async () => {
+    refreshLinks();
+    const encode = vi.spyOn(pakoSerde, 'serialize');
+    for (let zoom = 1; zoom <= 5; zoom++) {
+      updateCodeStore({ zoom });
+      await vi.waitFor(() => expect(validatedState.current.zoom).toBe(zoom));
+    }
+    expect(encode).not.toHaveBeenCalled();
+    const url = refreshLinks().view;
+    expect(deserializeState(url.split('#')[1]).zoom).toBe(5);
+    expect(refreshLinks().view).toBe(url);
+    expect(encode).toHaveBeenCalledTimes(1);
+  });
+
   it('shares pending validation and publishes the latest view state', async () => {
     const pending = Promise.withResolvers<Awaited<ReturnType<typeof mermaidUtil.parse>>>();
     const parse = vi.spyOn(mermaidUtil, 'parse').mockReturnValue(pending.promise);
@@ -226,13 +241,15 @@ describe('viewport updates reuse content validation', () => {
       .mockReturnValueOnce(older.promise)
       .mockReturnValueOnce(latest.promise);
     updateCode('flowchart TD\n Older --> Diagram');
+    await vi.waitFor(() => expect(parse).toHaveBeenCalledTimes(1));
+    updateCode('flowchart TD\n 跳过 --> 中间版本');
     updateCode(pie);
     updateCodeStore({ pan: { x: 20, y: 30 }, zoom: 4 });
+    expect(parse).toHaveBeenCalledTimes(1);
+    older.resolve({ diagramType: 'flowchart-v2', config: {} });
     latest.resolve({ diagramType: 'pie', config: {} });
     await settled();
-    older.resolve({ diagramType: 'flowchart-v2', config: {} });
-    await older.promise;
-    await Promise.resolve();
+    expect(parse).toHaveBeenLastCalledWith(pie);
     updateCodeStore({ pan: { x: 40, y: 50 }, zoom: 5 });
     await vi.waitFor(() => expect(validatedState.current.zoom).toBe(5));
     expect(parse).toHaveBeenCalledTimes(2);

@@ -3,10 +3,11 @@ import { keepDiagramLocal } from './offline';
 /** Build a self-contained copy without changing the preview's DOM. */
 export const prepareExportSvg = async (
   source: SVGSVGElement,
-  rough: boolean
+  rough: boolean,
+  svg: SVGSVGElement
 ): Promise<SVGSVGElement> => {
-  const svg = source.cloneNode(true) as SVGSVGElement;
   keepDiagramLocal(svg);
+  svg.style.maxWidth = '100%';
   svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   svg.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
   svg.style.backgroundColor = getComputedStyle(document.body).getPropertyValue('--background');

@@ -1,7 +1,6 @@
 import { defaultState } from '$/constants';
 import type { ErrorHash, MarkerData, State, ValidatedState } from '$/types';
 import { resolve } from '$app/paths';
-import { debounce } from 'lodash-es';
 import type { MermaidConfig } from 'mermaid';
 import { untrack } from 'svelte';
 import {
@@ -47,19 +46,20 @@ export const inputState: Readonly<State> = input;
 let codeRevision = $state(0);
 export const getCodeRevision = (): number => codeRevision;
 
-const validatedStateOf = (state: State, serialized: string): ValidatedState => ({
-  ...state,
-  editorMode: state.editorMode ?? 'code',
-  error: undefined,
-  errorMarkers: [],
-  serialized
-});
+const validatedStateOf = (state: State): ValidatedState => {
+  let encoded: string | undefined;
+  return {
+    ...state,
+    editorMode: state.editorMode ?? 'code',
+    errorMarkers: [],
+    get serialized() {
+      return (encoded ??= serializeState(state));
+    }
+  };
+};
 
-const initialState = $state.snapshot(input) as State;
-// Only ever replaced wholesale, so raw (shallow) reactivity is enough.
-let validatedCurrent = $state.raw<ValidatedState>(
-  validatedStateOf(initialState, serializeState(initialState))
-);
+let latest = validatedStateOf($state.snapshot(input));
+let validatedCurrent = $state.raw<ValidatedState>(latest);
 
 let lastDiagramType = '';
 
@@ -70,11 +70,6 @@ const validateContent = async (state: Pick<State, 'code' | 'mermaid'>) => {
   try {
     const { diagramType } = await parse(state.code);
     processed.diagramType = diagramType;
-    if (lastDiagramType === 'zenuml' && diagramType !== lastDiagramType) {
-      // Temp Hack to refresh page after displaying ZenUML.
-      setTimeout(() => window.location.reload(), 500);
-    }
-    lastDiagramType = diagramType;
     const config: unknown = JSON.parse(state.mermaid);
     if (!config || typeof config !== 'object' || Array.isArray(config))
       throw new Error('渲染配置必须是 JSON 对象');
@@ -85,22 +80,18 @@ const validateContent = async (state: Pick<State, 'code' | 'mermaid'>) => {
       try {
         let errorString = processed.error.toString();
         const errorLineText = extractErrorLineText(errorString);
-        const realLineNumber = findMostRelevantLineNumber(errorLineText, state.code);
+        const location = (error.hash as ErrorHash | null)?.loc;
+        const reported =
+          location?.first_line ?? Number(/error on line (\d+)/i.exec(errorString)?.[1] ?? 1);
+        const realLineNumber = findMostRelevantLineNumber(errorLineText, state.code, reported);
+        const { first_line, last_line, first_column, last_column } = location ?? {
+          first_line: reported,
+          last_line: reported,
+          first_column: 0,
+          last_column: 0
+        };
 
-        let first_line: number, last_line: number, first_column: number, last_column: number;
-        try {
-          ({ first_line, last_line, first_column, last_column } = (error.hash as ErrorHash).loc);
-        } catch {
-          const lineNo = findMostRelevantLineNumber(errorString, state.code);
-          first_line = lineNo;
-          last_line = lineNo + 1;
-          first_column = 0;
-          last_column = 0;
-        }
-
-        if (realLineNumber !== -1) {
-          errorString = replaceLineNumberInErrorMessage(errorString, realLineNumber);
-        }
+        errorString = replaceLineNumberInErrorMessage(errorString, realLineNumber);
 
         processed.error = new Error(errorString);
         const marker: MarkerData = {
@@ -120,41 +111,46 @@ const validateContent = async (state: Pick<State, 'code' | 'mermaid'>) => {
   return processed;
 };
 
-// Replaces the old URL-hash store subscription; assigned by initURLSubscription.
-let updateHash: ((serialized: string) => void) | undefined;
-let processingRevision = 0;
-let lastValidation:
-  { code: string; mermaid: string; result: Promise<ContentValidation> } | undefined;
+let updateHash: (() => void) | undefined;
+let processing: Promise<void> | undefined;
+let lastValidation: { code: string; mermaid: string; result: ContentValidation } | undefined;
 
-// Persist the current input state and asynchronously validate its content,
-// publishing the result to `validatedState` (and the URL hash, once
-// initURLSubscription has run). Only called from update(), which suppresses
-// dependency tracking.
-const persistAndProcess = (): void => {
-  const revision = ++processingRevision;
-  const snapshot = $state.snapshot(input) as State;
-  writeJSON(CODE_STORE_KEY, snapshot);
-  // Viewport updates share validation, including an in-flight parse of the same content.
-  if (lastValidation?.code !== snapshot.code || lastValidation.mermaid !== snapshot.mermaid) {
-    lastValidation = {
-      code: snapshot.code,
-      mermaid: snapshot.mermaid,
-      result: validateContent(snapshot)
-    };
+const processLatest = async () => {
+  try {
+    do {
+      const { code, mermaid } = latest;
+      if (lastValidation?.code !== code || lastValidation.mermaid !== mermaid) {
+        const result = await validateContent({ code, mermaid });
+        lastValidation = { code, mermaid, result };
+      }
+      if (code !== latest.code || mermaid !== latest.mermaid) continue;
+      const needsTheme =
+        code !== validatedCurrent.code ||
+        mermaid !== validatedCurrent.mermaid ||
+        lastValidation.result.diagramType !== validatedCurrent.diagramType;
+      const published = Object.assign(latest, lastValidation.result);
+      validatedCurrent = published;
+      updateHash?.();
+      if (published.diagramType) {
+        if (lastDiagramType === 'zenuml' && published.diagramType !== lastDiagramType) {
+          setTimeout(() => window.location.reload(), 500);
+        }
+        lastDiagramType = published.diagramType;
+      }
+      if (needsTheme) syncManagedTheme(published.diagramType);
+    } while (validatedCurrent !== latest);
+  } finally {
+    processing = undefined;
   }
-  void lastValidation.result.then((validation) => {
-    if (revision !== processingRevision) return;
-    const processed = { ...validatedStateOf(snapshot, ''), ...validation };
-    try {
-      processed.serialized = serializeState(snapshot);
-    } catch (error) {
-      processed.error = error as Error;
-      console.error(error);
-    }
-    validatedCurrent = processed;
-    updateHash?.(processed.serialized);
-    syncManagedTheme(processed.diagramType);
-  });
+};
+
+export const waitForValidation = () => processing;
+
+const persistAndProcess = (): void => {
+  const snapshot = $state.snapshot(input);
+  writeJSON(CODE_STORE_KEY, snapshot);
+  latest = validatedStateOf(snapshot);
+  processing ??= Promise.resolve().then(processLatest);
 };
 
 // The single mutation gateway: every update function funnels its writes
@@ -176,15 +172,22 @@ export const validatedState = {
   }
 };
 
+let linkHash = $state('');
+const newUrl = $derived(`${resolve('/edit', {})}#${serializeState(defaultState)}`);
 const urlsCurrent = $derived({
-  new: `${resolve('/edit', {})}#${serializeState(defaultState)}`,
-  view: `${resolve('/view', {})}#${validatedCurrent.serialized}`
+  edit: `${resolve('/edit', {})}#${linkHash}`,
+  new: newUrl,
+  view: `${resolve('/view', {})}#${linkHash}`
 });
-
 export const urls = {
   get current() {
     return urlsCurrent;
   }
+};
+
+export const refreshLinks = () => {
+  linkHash = latest.serialized;
+  return urlsCurrent;
 };
 
 export const loadState = (data: string): void => {
@@ -347,10 +350,15 @@ export const replaceInputState = (next: State): void => {
 };
 
 export const initURLSubscription = (): void => {
-  updateHash = debounce((serialized: string) => {
-    history.replaceState(undefined, '', `#${serialized}`);
-  }, 250);
-  updateHash(validatedCurrent.serialized);
+  let timer: ReturnType<typeof setTimeout>;
+  updateHash ??= () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      refreshLinks();
+      history.replaceState(undefined, '', `#${linkHash}`);
+    }, 250);
+  };
+  updateHash();
 };
 
 export const verifyState = (): void => {
