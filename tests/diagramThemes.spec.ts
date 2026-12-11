@@ -87,11 +87,13 @@ test('readonly link, exports and both embed formats retain the selected appearan
   page,
   context
 }, testInfo) => {
-  await page.goto('/edit');
+  const code = `${defaultState.code}\nclass A,C opSource`;
+  await page.goto(`/edit#${serializeState({ ...defaultState, code })}`);
   await page.getByRole('button', { name: '图表主题', exact: true }).click();
   await choose(page, '暗色');
   await expect.poll(async () => (await colors(page)).text).toBe('rgb(230, 237, 241)');
   const expected = await colors(page);
+  expect(expected.fills[0]).toBe(expected.fills[2]);
   const opened = page.waitForEvent('popup');
   await page.getByRole('link', { name: '全屏查看' }).click();
   const viewer = await opened;
@@ -112,7 +114,7 @@ test('readonly link, exports and both embed formats retain the selected appearan
     )?.[1];
     if (!src) throw new Error('Embed URL is missing');
     const target = new URL(src);
-    if (format === '网页组件') target.hash = `code:${encodeURIComponent(defaultState.code)}`;
+    if (format === '网页组件') target.hash = `code:${encodeURIComponent(code)}`;
     const embed = await context.newPage();
     await embed.goto(target.toString());
     await expect
@@ -249,6 +251,52 @@ test('三套导入配色的亮暗画布和节点与卡片预览一致', async ({
     }
   }
 });
+
+for (const [layout, htmlLabels] of [
+  ['dagre', true],
+  ['elk', false]
+] as const) {
+  test(`${layout} 按算子分类着色并保留手写配色和自动配色`, async ({ page }) => {
+    const code = `flowchart TB
+      A[读取交易] --> B[处理交易] --> C[查询行情] --> D[写入结果]
+      E[读取配置] --> F[展开消息] --> G[过滤记录]
+      H[手写分类色] --> I[手写节点色] --> J[未知分类] --> K[未分类]
+      class A,E,H,I opSource
+      class B opProcess
+      class C opAsync
+      class D opSink
+      class F opFlatMap
+      class G opFilter
+      class H custom
+      class J other
+      classDef custom fill:#b91c1c
+      style I fill:#166534`;
+    await page.goto(
+      `/edit#${serializeState({ ...defaultState, code, mermaid: JSON.stringify({ layout, htmlLabels }) })}`
+    );
+    await page.getByRole('button', { name: '图表主题', exact: true }).click();
+
+    const fills = () => colors(page).then((result) => result.fills);
+    for (const theme of ['柔和彩色', 'Catppuccin', 'One', 'Solarized']) {
+      const sourceColors: string[] = [];
+      for (const mode of ['亮色', '暗色']) {
+        const card = page.getByRole('button', { name: `${mode}主题：${theme}`, exact: true });
+        const background = await card
+          .locator('svg.theme-preview')
+          .evaluate((svg) => getComputedStyle(svg).backgroundColor);
+        await card.click();
+        await expect(page.locator('#view')).toHaveCSS('background-color', background);
+        const actual = await fills();
+        expect(actual[0]).toBe(actual[4]);
+        expect(new Set(actual.slice(0, 7)).size).toBe(6);
+        expect(actual.slice(7, 9)).toEqual(['rgb(185, 28, 28)', 'rgb(22, 101, 52)']);
+        expect(actual[9]).not.toBe(actual[10]);
+        sourceColors.push(actual[0]);
+      }
+      expect(new Set(sourceColors).size).toBe(2);
+    }
+  });
+}
 
 for (const htmlLabels of [true, false]) {
   test(`示例中的四个连线标签只绘制文字，预览与 SVG 一致（HTML 标签 ${htmlLabels}）`, async ({

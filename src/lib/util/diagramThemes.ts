@@ -32,18 +32,46 @@ export const normalizeThemePreferences = (value: unknown): ThemePreferences => {
 
 const palettes = {
   catppuccin: {
-    light: { background: '#eff1f5', text: '#4c4f69', accents: ['#1e66f5', '#8839ef', '#179299'] },
-    dark: { background: '#1e1e2e', text: '#cdd6f4', accents: ['#89b4fa', '#cba6f7', '#94e2d5'] }
+    light: {
+      background: '#eff1f5',
+      text: '#4c4f69',
+      accents: ['#1e66f5', '#8839ef', '#179299', '#40a02b', '#df8e1d', '#d20f39']
+    },
+    dark: {
+      background: '#1e1e2e',
+      text: '#cdd6f4',
+      accents: ['#89b4fa', '#cba6f7', '#94e2d5', '#a6e3a1', '#f9e2af', '#f38ba8']
+    }
   },
   one: {
-    light: { background: '#fafafa', text: '#383a42', accents: ['#4078f2', '#a626a4', '#50a14f'] },
-    dark: { background: '#282c34', text: '#abb2bf', accents: ['#61afef', '#c678dd', '#98c379'] }
+    light: {
+      background: '#fafafa',
+      text: '#383a42',
+      accents: ['#4078f2', '#a626a4', '#50a14f', '#0184bc', '#986801', '#e45649']
+    },
+    dark: {
+      background: '#282c34',
+      text: '#abb2bf',
+      accents: ['#61afef', '#c678dd', '#98c379', '#56b6c2', '#e5c07b', '#e06c75']
+    }
   },
   solarized: {
-    light: { background: '#fdf6e3', text: '#586e75', accents: ['#268bd2', '#b58900', '#2aa198'] },
-    dark: { background: '#002b36', text: '#93a1a1', accents: ['#268bd2', '#b58900', '#2aa198'] }
+    light: {
+      background: '#fdf6e3',
+      text: '#586e75',
+      accents: ['#268bd2', '#b58900', '#2aa198', '#859900', '#6c71c4', '#dc322f']
+    },
+    dark: {
+      background: '#002b36',
+      text: '#93a1a1',
+      accents: ['#268bd2', '#b58900', '#2aa198', '#859900', '#6c71c4', '#dc322f']
+    }
   }
 } as const;
+
+const operatorClasses = ['opSource', 'opProcess', 'opAsync', 'opSink', 'opFlatMap', 'opFilter'];
+const operatorSelector = operatorClasses.map((name) => `.${name}`).join(', ');
+const automaticNode = `.node:where(:not(${operatorSelector}))`;
 
 export const diagramColors = {
   light: { background: '#F4F6F8', text: '#202936', label: '#F8FAFC' },
@@ -102,7 +130,7 @@ export const resolveDiagramTheme = (
         : 'hsl(calc(sibling-index() * 137.508) 45% calc(94% - mod(sibling-index(), 3) * 0.7%))';
       // 浏览器无法计算节点色相时沿用原生配色。
       next.themeCSS = `@supports (fill: ${fill}) {
-        .node { fill: ${fill} !important; }
+        ${automaticNode} { fill: ${fill} !important; }
         .node .label-container, .node .label-container path { fill: inherit !important; }
       }`;
     }
@@ -133,13 +161,26 @@ export const resolveDiagramTheme = (
       textColor: text
     };
     if (diagramType.startsWith('flowchart')) {
-      const rules = accents.map(
-        (_, i) =>
-          `.node:nth-child(3n + ${i + 1}) { fill: ${paletteNodeColor(id, mode, i)} !important; }`
-      );
+      const rules = accents
+        .slice(0, 3)
+        .map(
+          (_, i) =>
+            `${automaticNode}:nth-child(3n + ${i + 1}) { fill: ${paletteNodeColor(id, mode, i)} !important; }`
+        );
       next.themeCSS =
         rules.join('\n') +
         '\n.node .label-container, .node .label-container path { fill: inherit !important; }';
+    }
+  }
+  if (id !== 'default' && diagramType.startsWith('flowchart')) {
+    const rules = operatorClasses.map(
+      (name, i) => `.node.${name} { fill: ${paletteNodeColor(id, mode, i)} !important; }`
+    );
+    next.themeCSS += `\n${rules.join('\n')}`;
+    if (id === 'soft') {
+      // 分类色也能在不支持 sibling-index() 的浏览器中应用。
+      const node = `.node:where(${operatorSelector})`;
+      next.themeCSS += `\n${node} .label-container, ${node} .label-container path { fill: inherit !important; }`;
     }
   }
   return next;
