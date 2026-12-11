@@ -6,7 +6,7 @@
   import monacoEditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
   import monacoJsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker';
   import { onMount } from 'svelte';
-  import { validatedState } from '$/util/state.svelte';
+  import { inputState, validatedState } from '$/util/state.svelte';
 
   const { onUpdate }: EditorProps = $props();
 
@@ -33,12 +33,12 @@
   });
 
   const jsonModel = monaco.editor.createModel(
-    validatedState.current.mermaid,
+    inputState.mermaid,
     'json',
     monaco.Uri.parse('internal://config.json')
   );
   const mermaidModel = monaco.editor.createModel(
-    validatedState.current.code,
+    inputState.code,
     'mermaid',
     monaco.Uri.parse('internal://mermaid.mmd')
   );
@@ -96,7 +96,7 @@
   });
 
   $effect(() => {
-    const { errorMarkers, editorMode, code, mermaid } = validatedState.current;
+    const { editorMode = 'code', code, mermaid } = inputState;
     if (!editor) {
       return;
     }
@@ -126,9 +126,15 @@
       }
     }
     currentText = newText;
+  });
 
-    // Display/clear errors
-    monaco.editor.setModelMarkers(model, 'mermaid', errorMarkers);
+  const markers = $derived(validatedState.current.errorMarkers);
+  const checkedCode = $derived(validatedState.current.code);
+  const checkedConfig = $derived(validatedState.current.mermaid);
+  $effect(() => {
+    const model = inputState.editorMode === 'config' ? jsonModel : mermaidModel;
+    const current = checkedCode === inputState.code && checkedConfig === inputState.mermaid;
+    monaco.editor.setModelMarkers(model, 'mermaid', current ? markers : []);
   });
 </script>
 

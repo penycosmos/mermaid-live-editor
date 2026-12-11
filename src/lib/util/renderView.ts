@@ -1,4 +1,4 @@
-import type { MermaidConfig } from 'mermaid';
+import type { MermaidConfig, RenderResult } from 'mermaid';
 import { loadIconFonts } from './iconFonts';
 import { render as renderDiagram } from './mermaid';
 import { keepDiagramLocal } from './offline';
@@ -24,12 +24,23 @@ function diagramSvg(markup: string, diagramType: string) {
   return svg;
 }
 
+export async function prepareDiagram(
+  code: string,
+  config: MermaidConfig,
+  id: string,
+  isCurrent: () => boolean
+) {
+  await loadIconFonts(code);
+  if (isCurrent()) return renderDiagram(config, code, id);
+}
+
 export const renderAndPlaceDiagram = async ({
   code,
   config,
   container,
   rough,
   viewId,
+  prepared,
   isCurrent
 }: {
   code: string;
@@ -37,12 +48,13 @@ export const renderAndPlaceDiagram = async ({
   container: HTMLDivElement;
   rough: boolean;
   viewId: string;
+  prepared?: RenderResult;
   isCurrent: () => boolean;
 }) => {
-  await loadIconFonts(code);
   if (!isCurrent()) return;
-  const { svg, bindFunctions, diagramType } = await renderDiagram(config, code, viewId);
-  if (!svg || !isCurrent()) return;
+  const result = prepared ?? (await prepareDiagram(code, config, viewId, isCurrent));
+  if (!result?.svg || !isCurrent()) return;
+  const { svg, bindFunctions, diagramType } = result;
   let graphDiv = diagramSvg(svg, diagramType);
   keepDiagramLocal(graphDiv);
   let copy = () => diagramSvg(svg, diagramType);

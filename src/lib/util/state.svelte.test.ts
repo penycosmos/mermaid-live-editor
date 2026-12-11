@@ -1,14 +1,15 @@
-import type { State } from '$lib/types';
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as mermaidUtil from './mermaid';
 import { deserializeState, pakoSerde } from './serde';
 import {
+  attachPreviewValidator,
   clearDefaultThemeConfig,
   defaultState,
   getCodeRevision,
   inputState,
   loadState,
+  readStoredDiagram as readStoredState,
   refreshLinks,
   replaceInputState,
   toggleDarkTheme,
@@ -16,7 +17,8 @@ import {
   updateCodeStore,
   updateConfig,
   validatedState,
-  verifyState
+  verifyState,
+  waitForValidation
 } from './state.svelte';
 
 // Runs `body` inside an effect and reports how often the effect (re-)runs.
@@ -31,9 +33,6 @@ const countEffectRuns = (body: () => void): { runs: () => number; stop: () => vo
   flushSync();
   return { runs: () => runs, stop };
 };
-
-const readStoredState = (): State =>
-  JSON.parse(window.localStorage.getItem('codeStore') ?? '{}') as State;
 
 describe('update functions called from effects', () => {
   // Effects that call an update function must not subscribe to the input
@@ -140,6 +139,34 @@ describe('viewport updates reuse content validation', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     toggleDarkTheme(false);
+  });
+
+  it('滚轮只写位置，并忽略其他文档的过期位置', () => {
+    const before = localStorage.getItem('codeStore');
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    updateCodeStore({ pan: { x: 30, y: 40 }, zoom: 2 });
+    expect(write.mock.calls.map(([key]) => key)).toEqual(['diagramViewport']);
+    expect(localStorage.getItem('codeStore')).toBe(before);
+    expect(readStoredState().zoom).toBe(2);
+    localStorage.setItem('diagramViewport', JSON.stringify({ id: '其他文档', zoom: 10 }));
+    expect(readStoredState().zoom).toBeUndefined();
+  });
+
+  it('画布绘制同时完成语法校验，导出可立即处理连续输入的最新版', async () => {
+    const render = vi.fn(async () => 'flowchart-v2');
+    const parse = vi.spyOn(mermaidUtil, 'parse');
+    const detach = attachPreviewValidator(render);
+    try {
+      updateCode('flowchart TD\n A --> B');
+      updateCode('flowchart TD\n A --> C');
+      await waitForValidation();
+      expect(render).toHaveBeenCalledOnce();
+      expect(render.mock.calls[0]).toContain(inputState.code);
+      expect(parse).not.toHaveBeenCalled();
+      expect(validatedState.current.diagramType).toBe('flowchart-v2');
+    } finally {
+      detach();
+    }
   });
 
   it('keeps the latest viewport in storage and links without parsing again', async () => {

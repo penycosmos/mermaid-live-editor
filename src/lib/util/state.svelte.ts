@@ -3,12 +3,20 @@ import type { ErrorHash, MarkerData, State, ValidatedState } from '$/types';
 import { resolve } from '$app/paths';
 import type { MermaidConfig } from 'mermaid';
 import { untrack } from 'svelte';
+import { v4 as uuid } from 'uuid';
+import { RenderQueue } from './autoSync';
 import {
   extractErrorLineText,
   findMostRelevantLineNumber,
   replaceLineNumberInErrorMessage
 } from './errorHandling';
-import { darkVariantOf, getDefaultTheme, isManagedTheme, parse } from './mermaid';
+import {
+  darkVariantOf,
+  detectDiagramType,
+  getDefaultTheme,
+  isManagedTheme,
+  parse
+} from './mermaid';
 import { persisted, readJSON, writeJSON } from './persist.svelte';
 import {
   normalizeThemePreferences,
@@ -26,6 +34,22 @@ const urlParseFailedState = `flowchart TD
     B --> C[也可以打开历史记录恢复本机图表]`;
 
 const CODE_STORE_KEY = 'codeStore';
+const VIEWPORT_KEY = 'diagramViewport';
+const RELOAD_KEY = 'diagramReload';
+type Viewport = Pick<State, 'pan' | 'zoom' | 'renderCount'>;
+type StoredDocument = State & { viewportId?: string };
+
+export function readStoredDiagram(): State {
+  const { viewportId, ...document } = readJSON<StoredDocument>(CODE_STORE_KEY, { ...defaultState });
+  const viewport = readJSON<Viewport & { id?: string }>(VIEWPORT_KEY, {});
+  if (viewportId && viewport.id === viewportId) {
+    const { pan, zoom, renderCount } = viewport;
+    return { ...document, pan, zoom, renderCount };
+  }
+  return document;
+}
+
+let viewportId: string | undefined;
 const themePreferenceStore = persisted<unknown>('diagramThemePreferences', {});
 export const themePreferences = {
   get current() {
@@ -35,7 +59,7 @@ export const themePreferences = {
 
 // The single mutable input state; only update() below may write to it.
 // The fallback is cloned so mutations never write through to defaultState.
-const input = $state<State>(readJSON(CODE_STORE_KEY, { ...defaultState }));
+const input = $state<State>(readStoredDiagram());
 
 // inputState is shared externally when exporting via URL, History, etc.
 // It is reactive for reads; the read-only type keeps writes inside this
@@ -58,21 +82,46 @@ const validatedStateOf = (state: State): ValidatedState => {
   };
 };
 
-let latest = validatedStateOf($state.snapshot(input));
+let snapshot = $state.snapshot(input);
+let latest = validatedStateOf(snapshot);
 let validatedCurrent = $state.raw<ValidatedState>(latest);
 
 let lastDiagramType = '';
 
 type ContentValidation = Pick<ValidatedState, 'diagramType' | 'error' | 'errorMarkers'>;
 
+type PreviewValidator = (
+  code: string,
+  config: MermaidConfig,
+  sourceConfig: string
+) => Promise<string | undefined>;
+let previewValidator: PreviewValidator | undefined;
+
+export function attachPreviewValidator(validate: PreviewValidator) {
+  previewValidator = validate;
+  validationQueue.schedule(processLatest);
+  return () => {
+    if (previewValidator === validate) previewValidator = undefined;
+  };
+}
+
 const validateContent = async (state: Pick<State, 'code' | 'mermaid'>) => {
   const processed: ContentValidation = { error: undefined, errorMarkers: [] };
   try {
-    const { diagramType } = await parse(state.code);
-    processed.diagramType = diagramType;
     const config: unknown = JSON.parse(state.mermaid);
     if (!config || typeof config !== 'object' || Array.isArray(config))
       throw new Error('渲染配置必须是 JSON 对象');
+    if (previewValidator) {
+      const settings = config as MermaidConfig;
+      const type = detectDiagramType(state.code, settings);
+      processed.diagramType = await previewValidator(
+        state.code,
+        managedConfig(settings, type),
+        state.mermaid
+      );
+    } else {
+      processed.diagramType = (await parse(state.code)).diagramType;
+    }
   } catch (error) {
     processed.error = error as Error;
     console.error(error);
@@ -112,55 +161,75 @@ const validateContent = async (state: Pick<State, 'code' | 'mermaid'>) => {
 };
 
 let updateHash: (() => void) | undefined;
-let processing: Promise<void> | undefined;
+const validationQueue = new RenderQueue();
+let lastEdit = -Infinity;
 let lastValidation: { code: string; mermaid: string; result: ContentValidation } | undefined;
 
 const processLatest = async () => {
-  try {
-    do {
-      const { code, mermaid } = latest;
-      if (lastValidation?.code !== code || lastValidation.mermaid !== mermaid) {
-        const result = await validateContent({ code, mermaid });
-        lastValidation = { code, mermaid, result };
-      }
-      if (code !== latest.code || mermaid !== latest.mermaid) continue;
-      const needsTheme =
-        code !== validatedCurrent.code ||
-        mermaid !== validatedCurrent.mermaid ||
-        lastValidation.result.diagramType !== validatedCurrent.diagramType;
-      const published = Object.assign(latest, lastValidation.result);
-      validatedCurrent = published;
-      updateHash?.();
-      if (published.diagramType) {
-        if (lastDiagramType === 'zenuml' && published.diagramType !== lastDiagramType) {
-          setTimeout(() => window.location.reload(), 500);
-        }
-        lastDiagramType = published.diagramType;
-      }
-      if (needsTheme) syncManagedTheme(published.diagramType);
-    } while (validatedCurrent !== latest);
-  } finally {
-    processing = undefined;
+  const { code, mermaid } = latest;
+  if (lastValidation?.code !== code || lastValidation.mermaid !== mermaid) {
+    const result = await validateContent({ code, mermaid });
+    if (!result.diagramType && !result.error) return;
+    lastValidation = { code, mermaid, result };
   }
+  if (code !== latest.code || mermaid !== latest.mermaid) return;
+  const needsTheme =
+    code !== validatedCurrent.code ||
+    mermaid !== validatedCurrent.mermaid ||
+    lastValidation.result.diagramType !== validatedCurrent.diagramType;
+  const published = Object.assign(latest, lastValidation.result);
+  validatedCurrent = published;
+  updateHash?.();
+  if (published.diagramType) {
+    if (lastDiagramType === 'zenuml' && published.diagramType !== lastDiagramType) {
+      setTimeout(() => window.location.reload(), 500);
+    }
+    lastDiagramType = published.diagramType;
+  }
+  if (needsTheme) syncManagedTheme(published.diagramType);
 };
 
-export const waitForValidation = () => processing;
+export const waitForValidation = () => validationQueue.flush();
 
-const persistAndProcess = (): void => {
-  const snapshot = $state.snapshot(input);
-  writeJSON(CODE_STORE_KEY, snapshot);
+export async function snapshotForSave(): Promise<State> {
+  const saved = $state.snapshot(input);
+  const revision = codeRevision;
+  const edit = lastEdit;
+  await waitForValidation();
+  // 保存点击时的文档与位置，只接收同一次编辑产生的自动主题。
+  if (revision === codeRevision && edit === lastEdit) saved.mermaid = input.mermaid;
+  return saved;
+}
+
+const persistAndProcess = (typing: boolean): void => {
+  const previous = snapshot;
+  snapshot = $state.snapshot(input);
+  viewportId = uuid();
+  // 完整存档自带恢复位置。版本号防止另一标签页的旧位置套到新图上。
+  writeJSON(CODE_STORE_KEY, { ...snapshot, viewportId });
+  writeJSON(VIEWPORT_KEY, {
+    id: viewportId,
+    pan: snapshot.pan,
+    zoom: snapshot.zoom,
+    renderCount: snapshot.renderCount
+  });
   latest = validatedStateOf(snapshot);
-  processing ??= Promise.resolve().then(processLatest);
+  const now = performance.now();
+  const edited =
+    typing && (previous.code !== snapshot.code || previous.mermaid !== snapshot.mermaid);
+  const delay = edited && now - lastEdit < 150 ? 100 : 0;
+  if (edited) lastEdit = now;
+  validationQueue.schedule(processLatest, delay);
 };
 
 // The single mutation gateway: every update function funnels its writes
 // through here. The mutator runs untracked so effects that call an update
 // function never subscribe to the input state it reads, and the trailing
 // persist + re-validate cannot be forgotten by a new update function.
-const update = (mutate: (state: State) => void): void => {
+const update = (mutate: (state: State) => void, typing = false): void => {
   untrack(() => {
     mutate(input);
-    persistAndProcess();
+    persistAndProcess(typing);
   });
 };
 
@@ -205,7 +274,7 @@ export const loadState = (data: string): void => {
         next.mermaid = defaultState.mermaid;
       }
     }
-    applyPartial(state, next);
+    applyPartial(state, { pan: undefined, zoom: undefined, ...next });
   });
 };
 
@@ -217,6 +286,25 @@ const applyPartial = (state: State, newState: Partial<State>): void => {
 };
 
 export const updateCodeStore = (newState: Partial<State>): void => {
+  const keys = Object.keys(newState);
+  if (viewportId && keys.length && keys.every((key) => key === 'pan' || key === 'zoom')) {
+    untrack(() => {
+      applyPartial(input, newState);
+      const viewport = {
+        pan: $state.snapshot(input.pan),
+        zoom: input.zoom,
+        renderCount: input.renderCount
+      };
+      if (readJSON<{ id?: string }>(VIEWPORT_KEY, {}).id === viewportId)
+        writeJSON(VIEWPORT_KEY, { ...viewport, id: viewportId });
+      snapshot = { ...snapshot, ...viewport };
+      latest = validatedStateOf(snapshot);
+      if (lastValidation?.code === snapshot.code && lastValidation.mermaid === snapshot.mermaid)
+        validatedCurrent = Object.assign(latest, lastValidation.result);
+      updateHash?.();
+    });
+    return;
+  }
   update((state) => applyPartial(state, newState));
 };
 
@@ -235,11 +323,11 @@ export const updateCode = (
     }
     state.code = code;
     state.updateDiagram = updateDiagram;
-  });
+  }, !updateDiagram);
 };
 
 export const updateConfig = (config: string): void => {
-  updateCodeStore({ mermaid: config });
+  update((state) => applyPartial(state, { mermaid: config }), true);
 };
 
 let siteDark = false;
@@ -253,10 +341,21 @@ let manageAppearance = true;
 // and whenever the site mode changes. Converges after one update: the next
 // validation finds the theme already in place. Reads are untracked so an
 // effect calling toggleDarkTheme does not subscribe to the input state.
-const syncManagedTheme = (diagramType: string | undefined): void => {
-  if (!diagramType || !manageAppearance) {
-    return;
+function managedConfig(config: MermaidConfig, diagramType: string | undefined): MermaidConfig {
+  if (!diagramType || !manageAppearance) return config;
+  const preferences = themePreferences.current;
+  if (preferences.enabled) {
+    const mode = siteDark ? 'dark' : 'light';
+    return resolveDiagramTheme(config, preferences[mode], mode, diagramType);
   }
+  if (!isManagedTheme(config.theme)) return config;
+  const defaultTheme = getDefaultTheme(diagramType);
+  const theme = siteDark ? darkVariantOf(defaultTheme) : defaultTheme;
+  return config.theme === theme ? config : { ...config, theme: theme as MermaidConfig['theme'] };
+}
+
+const syncManagedTheme = (diagramType: string | undefined): void => {
+  if (!diagramType || !manageAppearance) return;
   untrack(() => {
     let config: MermaidConfig;
     try {
@@ -265,24 +364,11 @@ const syncManagedTheme = (diagramType: string | undefined): void => {
       return;
     }
     if (!config || typeof config !== 'object' || Array.isArray(config)) return;
-    const preferences = themePreferences.current;
-    if (preferences.enabled) {
-      const mode = siteDark ? 'dark' : 'light';
-      const next = resolveDiagramTheme(config, preferences[mode], mode, diagramType);
-      if (JSON.stringify(config) !== JSON.stringify(next)) updateConfig(formatJSON(next));
-      return;
-    }
-    if (!isManagedTheme(config.theme)) {
-      return;
-    }
-    const defaultTheme = getDefaultTheme(diagramType);
-    const theme = siteDark ? darkVariantOf(defaultTheme) : defaultTheme;
-    if (config.theme === theme) {
-      return;
-    }
-    update((state) => {
-      state.mermaid = formatJSON({ ...config, theme });
-    });
+    const next = managedConfig(config, diagramType);
+    if (config !== next && JSON.stringify(config) !== JSON.stringify(next))
+      update((state) => {
+        state.mermaid = formatJSON(next);
+      });
   });
 };
 
@@ -349,15 +435,33 @@ export const replaceInputState = (next: State): void => {
   });
 };
 
+export const loadStateFromURL = (): void => {
+  const saved = sessionStorage.getItem(RELOAD_KEY);
+  sessionStorage.removeItem(RELOAD_KEY);
+  const navigation = performance.getEntriesByType('navigation')[0] as
+    PerformanceNavigationTiming | undefined;
+  if (saved && navigation?.type === 'reload') {
+    const { id } = readJSON<{ id?: string }>(VIEWPORT_KEY, {});
+    if (id && saved === `${id} ${location.href}`) return;
+  }
+  loadState(location.hash.slice(1));
+};
+
 export const initURLSubscription = (): void => {
-  let timer: ReturnType<typeof setTimeout>;
-  updateHash ??= () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      refreshLinks();
-      history.replaceState(undefined, '', `#${linkHash}`);
-    }, 250);
-  };
+  if (!updateHash) {
+    // 刷新可能发生在地址同步之前，按标签页与原地址识别尚未同步的位置。
+    window.addEventListener('pagehide', () => {
+      if (viewportId) sessionStorage.setItem(RELOAD_KEY, `${viewportId} ${location.href}`);
+    });
+    let timer: ReturnType<typeof setTimeout>;
+    updateHash = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        refreshLinks();
+        history.replaceState(history.state, '', `#${linkHash}`);
+      }, 250);
+    };
+  }
   updateHash();
 };
 

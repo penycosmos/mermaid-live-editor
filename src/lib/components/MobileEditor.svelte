@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { EditorProps } from '$/types';
-  import { validatedState } from '$/util/state.svelte';
+  import { inputState } from '$/util/state.svelte';
   import { json } from '@codemirror/lang-json';
   import { markdown } from '@codemirror/lang-markdown';
   import { yamlFrontmatter } from '@codemirror/lang-yaml';
@@ -14,11 +14,8 @@
 
   let editorView: EditorView | undefined;
   let editorContainer: HTMLDivElement;
-  // Deliberately not $state: the sync effect below both reads and writes it,
-  // so a reactive currentText would make every keystroke re-run the effect
-  // against the not-yet-revalidated state and revert the user's input.
   let currentText = '';
-  let activeMode = validatedState.current.editorMode;
+  let activeMode = inputState.editorMode ?? 'code';
   const documents: Partial<Record<typeof activeMode, EditorState>> = {};
   const themeCompartment = new Compartment();
   const languageCompartment = new Compartment();
@@ -63,7 +60,7 @@
     });
 
   onMount(() => {
-    const { code, mermaid } = validatedState.current;
+    const { code, mermaid } = inputState;
     currentText = activeMode === 'code' ? code : mermaid;
     editorView = new EditorView({
       state: createDocument(currentText, activeMode === 'config'),
@@ -76,7 +73,7 @@
   });
 
   $effect(() => {
-    const { editorMode, code, mermaid } = validatedState.current;
+    const { editorMode = 'code', code, mermaid } = inputState;
     const text = editorMode === 'code' ? code : mermaid;
     if (!editorView) return;
     if (activeMode !== editorMode) {

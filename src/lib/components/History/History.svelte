@@ -2,7 +2,7 @@
   import type { State } from '$lib/types';
   import { notify, prompt } from '$lib/util/notify';
   import { serializeState } from '$lib/util/serde';
-  import { inputState, replaceInputState } from '$lib/util/state.svelte';
+  import { inputState, replaceInputState, snapshotForSave } from '$lib/util/state.svelte';
 
   import dayjs from 'dayjs';
   import dayjsRelativeTime from 'dayjs/plugin/relativeTime';
@@ -80,8 +80,8 @@
     input.click();
   };
 
-  const saveHistory = () => {
-    if (!addManualEntry($state.snapshot(inputState))) {
+  const saveHistory = async () => {
+    if (!addManualEntry(await snapshotForSave())) {
       notify('当前图表已收藏');
     }
   };

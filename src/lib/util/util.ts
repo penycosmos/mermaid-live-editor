@@ -1,7 +1,12 @@
 import { applyMigrations } from './migrations.svelte';
-import { initURLSubscription, loadState, updateCodeStore, verifyState } from './state.svelte';
+import {
+  initURLSubscription,
+  loadStateFromURL,
+  updateCodeStore,
+  verifyState
+} from './state.svelte';
 
-export const loadStateFromURL = (): void => loadState(window.location.hash.slice(1));
+export { loadStateFromURL };
 
 export const syncDiagram = (): void => updateCodeStore({ updateDiagram: true });
 

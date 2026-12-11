@@ -23,11 +23,21 @@ export const render = async (
     dompurifyConfig: undefined,
     secure: [...(defaultMermaidConfig.secure ?? []), 'dompurifyConfig'],
     securityLevel: 'strict',
+    suppressErrorRendering: true,
     // Apply before label measurement and embed in the SVG, independently of the theme.
     themeCSS: `${renderConfig.themeCSS ?? ''}
       .node .label div { max-width: none !important; width: max-content !important; white-space: nowrap !important; }`
   });
   return await mermaid.render(id, code);
+};
+
+export const detectDiagramType = (code: string, config: MermaidConfig) => {
+  try {
+    return mermaid.detectType(code, config);
+  } catch {
+    // 完整绘制会返回具体的语法错误，类型提示仅用于预选主题。
+    return undefined;
+  }
 };
 
 export const parse = async (code: string) => {

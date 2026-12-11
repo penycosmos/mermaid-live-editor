@@ -1,14 +1,14 @@
 <script lang="ts">
   import { TID } from '$/constants';
-  import { updateCode, updateConfig, validatedState } from '$/util/state.svelte';
+  import { inputState, updateCode, updateConfig, validatedState } from '$/util/state.svelte';
 
   const { isMobile } = $props<{ isMobile: boolean }>();
   const editorModule = $derived(
     isMobile ? import('./MobileEditor.svelte') : import('./DesktopEditor.svelte')
   );
   const onUpdate = (text: string) => {
-    if (validatedState.current.editorMode === 'code') updateCode(text);
-    else updateConfig(text);
+    if (inputState.editorMode === 'config') updateConfig(text);
+    else updateCode(text);
   };
 </script>
 

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { PanZoomState } from '$/util/panZoom';
-  import { renderAndPlaceDiagram } from '$/util/renderView';
+  import { prepareDiagram, renderAndPlaceDiagram } from '$/util/renderView';
   import {
+    attachPreviewValidator,
     getCodeRevision,
     inputState,
     updateCodeStore,
@@ -10,7 +11,7 @@
   } from '$/util/state.svelte';
   import { RenderQueue } from '$/util/autoSync';
   import uniqueID from 'lodash-es/uniqueId';
-  import type { MermaidConfig } from 'mermaid';
+  import type { MermaidConfig, RenderResult } from 'mermaid';
   import { mode } from 'mode-watcher';
   import { onMount, tick } from 'svelte';
 
@@ -23,14 +24,33 @@
   let diagram: Awaited<ReturnType<typeof renderAndPlaceDiagram>>;
   const queue = new RenderQueue();
   let generation = 0;
-  let slow = false;
+  let prepared:
+    { code: string; config: string; sourceConfig: string; result: RenderResult } | undefined;
+  const hasDiagramType = $derived(!!validatedState.current.diagramType);
   const validatedCode = $derived(validatedState.current.code);
   const validatedConfig = $derived(validatedState.current.mermaid);
   const validationError = $derived(validatedState.current.error);
 
   onMount(() => {
+    const detach = attachPreviewValidator(async (code, config, sourceConfig) => {
+      const key = JSON.stringify(config);
+      // 自动主题写回配置时复用同一份绘制结果。
+      if (prepared?.code === code && prepared.config === key) {
+        prepared.sourceConfig = sourceConfig;
+        return prepared.result.diagramType;
+      }
+      prepared = undefined;
+      const current = () =>
+        container?.isConnected && code === inputState.code && sourceConfig === inputState.mermaid;
+      const result = await prepareDiagram(code, config, uniqueID('graph-'), current);
+      if (!result) return;
+      if (current()) prepared = { code, config: key, sourceConfig, result };
+      return result.diagramType;
+    });
     panZoomState.onPanZoomChange = (pan, zoom) => updateCodeStore({ pan, zoom });
     return () => {
+      detach();
+      prepared = undefined;
       panZoomState.destroy();
       panZoomState.onPanZoomChange = undefined;
     };
@@ -53,10 +73,14 @@
     panZoomState.cancelPendingChanges();
     diagram = undefined;
     error = !!problem;
-    if (!problem && code === checkedCode && mermaid === checkedConfig) {
+    if (hasDiagramType && !problem && code === checkedCode && mermaid === checkedConfig) {
       const draw = async () => {
         if (!isCurrent()) return;
-        const start = performance.now();
+        const result =
+          prepared?.code === code && prepared.sourceConfig === mermaid
+            ? prepared.result
+            : undefined;
+        prepared = undefined;
         try {
           const scrollParent = container.parentElement?.parentElement;
           const scroll = scrollParent?.scrollTop;
@@ -65,6 +89,7 @@
             config: JSON.parse(mermaid) as MermaidConfig,
             container,
             isCurrent,
+            prepared: result,
             rough,
             viewId: uniqueID('graph-')
           });
@@ -83,11 +108,9 @@
             error = true;
             console.error('图表绘制失败', cause);
           }
-        } finally {
-          slow = performance.now() - start > 150;
         }
       };
-      queue.schedule(draw, slow ? 1000 : 0);
+      queue.schedule(draw);
     }
     return () => {
       generation++;

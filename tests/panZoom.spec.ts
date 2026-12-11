@@ -18,7 +18,44 @@ const generatedDiagram = (count: number) =>
   ).join('\n');
 
 const storedState = (page: Page): Promise<State> =>
-  page.evaluate(() => JSON.parse(localStorage.getItem('codeStore') ?? '{}'));
+  page.evaluate(() => {
+    const { viewportId, ...document } = JSON.parse(localStorage.getItem('codeStore') ?? '{}');
+    const { id, ...viewport } = JSON.parse(localStorage.getItem('diagramViewport') ?? '{}');
+    return viewportId && id === viewportId ? { ...document, ...viewport } : document;
+  });
+
+test('缩放后立即刷新能恢复尚未写入链接的位置', async ({ page }) => {
+  await page.goto('/edit');
+  await expect(page.locator('.svg-pan-zoom_viewport')).toBeVisible();
+  await expect(page).toHaveURL(/#pako:/);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(async () => {
+    const target = document.querySelector('#container');
+    if (!target) throw new Error('未找到画布');
+    target.dispatchEvent(
+      new WheelEvent('wheel', { bubbles: true, deltaY: -300, clientX: 500, clientY: 300 })
+    );
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    const viewport = JSON.parse(localStorage.getItem('diagramViewport') ?? '{}');
+    sessionStorage.setItem('位置快照', JSON.stringify(viewport));
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).type
+      )
+    )
+    .toBe('reload');
+  await expect(page.locator('.svg-pan-zoom_viewport')).toBeVisible();
+  const expected = await page.evaluate(() =>
+    JSON.parse(sessionStorage.getItem('位置快照') ?? '{}')
+  );
+  expect(expected.zoom).toBeGreaterThan(1);
+  expect((await storedState(page)).zoom).toBeCloseTo(expected.zoom, 6);
+  expect((await storedState(page)).pan).toEqual(expected.pan);
+});
 
 test('画布工具栏在悬停和聚焦时显示说明', async ({ page }) => {
   await page.goto('/edit');
@@ -87,7 +124,7 @@ test('smooth preview hands its visible viewport to a mouse drag on the fixed can
       element.addEventListener(
         'pointerdown',
         () => {
-          element.setAttribute('data-before-drag', localStorage.getItem('codeStore') ?? '{}');
+          element.setAttribute('data-before-drag', localStorage.getItem('diagramViewport') ?? '{}');
         },
         { capture: true, once: true }
       );
@@ -138,7 +175,7 @@ test('switching rendering modes during zoom preserves the visible viewport', asy
     );
     await new Promise(requestAnimationFrame);
     await new Promise(requestAnimationFrame);
-    const visible = JSON.parse(localStorage.getItem('codeStore') ?? '{}') as State;
+    const visible = JSON.parse(localStorage.getItem('diagramViewport') ?? '{}') as State;
     if (!(svg as SVGSVGElement).style.transform) throw new Error('Preview is not active');
     (button as HTMLButtonElement).click();
     return visible;

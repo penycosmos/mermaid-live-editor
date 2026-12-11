@@ -18,11 +18,16 @@
   let imageSize = $state(1080);
   let exporting = $state(false);
 
-  const download = (extension: string, href: string) => {
+  const download = (extension: string, blob: Blob) => {
+    const href = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.download = `mermaid-${dayjs().format('YYYY-MM-DD-HHmmss')}.${extension}`;
     link.href = href;
-    link.click();
+    try {
+      link.click();
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(href), 0);
+    }
   };
 
   const exportDiagram = async (format: 'png' | 'svg' | 'clipboard') => {
@@ -41,42 +46,47 @@
       const box = graphDiv.getBoundingClientRect();
       const width = svg.viewBox.baseVal.width || box.width;
       const height = svg.viewBox.baseVal.height || box.height;
-      const canvas = document.createElement('canvas');
-      canvas.width =
+      const outputWidth = Math.trunc(
         imageSizeMode === 'width'
           ? imageSize
           : imageSizeMode === 'height'
             ? (imageSize * width) / height
-            : width * 2;
-      canvas.height =
+            : width * 2
+      );
+      const outputHeight = Math.trunc(
         imageSizeMode === 'height'
           ? imageSize
           : imageSizeMode === 'width'
             ? (imageSize * height) / width
-            : height * 2;
-      svg.setAttribute('width', String(canvas.width));
-      svg.setAttribute('height', String(canvas.height));
-      const data = `data:image/svg+xml;base64,${toBase64(new XMLSerializer().serializeToString(svg))}`;
+            : height * 2
+      );
+      svg.setAttribute('width', String(outputWidth));
+      svg.setAttribute('height', String(outputHeight));
+      const markup = new XMLSerializer().serializeToString(svg);
       if (format === 'svg') {
-        download('svg', data);
+        download('svg', new Blob([markup], { type: 'image/svg+xml;charset=utf-8' }));
         return;
       }
       const image = new Image();
       await new Promise<void>((resolve, reject) => {
         image.onload = () => resolve();
         image.onerror = () => reject(new Error('图表转换失败，请检查图表中的本地资源'));
-        image.src = data;
+        // 含 HTML 标签的 SVG 通过数据地址解码，画布才能读取像素。
+        image.src = `data:image/svg+xml;base64,${toBase64(markup)}`;
       });
+      const canvas = document.createElement('canvas');
+      canvas.width = outputWidth;
+      canvas.height = outputHeight;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('无法创建图片画布');
       context.fillStyle = getComputedStyle(document.body).getPropertyValue('--background');
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      if (format === 'png') download('png', canvas.toDataURL('image/png'));
+      const blob = await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('无法生成图片'))))
+      );
+      if (format === 'png') download('png', blob);
       else {
-        const blob = await new Promise<Blob>((resolve, reject) =>
-          canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('无法生成图片'))))
-        );
         await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
         notify('图片已复制');
       }
