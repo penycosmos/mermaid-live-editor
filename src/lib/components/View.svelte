@@ -20,6 +20,7 @@
     shouldShowGrid = true
   }: { panZoomState?: PanZoomState; shouldShowGrid?: boolean } = $props();
   let container: HTMLDivElement;
+  let background = $state<string>();
   let error = $state(false);
   let diagram: Awaited<ReturnType<typeof renderAndPlaceDiagram>>;
   const queue = new RenderQueue();
@@ -95,6 +96,7 @@
           });
           if (!isCurrent() || !next) return;
           diagram = next;
+          background = next.background;
           if (panZoom) {
             try {
               panZoomState.updateElement(next.graphDiv, inputState);
@@ -133,6 +135,7 @@
 
 <div
   id="view"
+  style:background-color={background}
   class={['h-full w-full', shouldShowGrid && `grid-bg-${mode.current}`, error && 'opacity-50']}>
   <div id="container" bind:this={container} class="h-full overflow-auto"></div>
 </div>

@@ -91,6 +91,7 @@
 
 <div
   id="embed-view"
+  style:background-color={config.themeVariables?.background}
   class={[
     'h-full w-full',
     grid && (dark ? 'grid-bg-dark' : 'grid-bg-light'),

@@ -106,10 +106,7 @@ export class EditorPage {
   }
 
   async checkTheme(theme: 'light' | 'dark') {
-    await expect(this.page.getByTestId(TID.themeToggleButton)).toHaveAttribute(
-      'title',
-      `切换为${theme === 'light' ? '深色' : '浅色'}主题`
-    );
+    await expect(this.page.locator('html')).toHaveCSS('color-scheme', theme);
   }
 }
 

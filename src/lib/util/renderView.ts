@@ -14,6 +14,11 @@ function readSvg(markup: string) {
 function diagramSvg(markup: string, diagramType: string) {
   const svg = readSvg(markup);
   if (diagramType.startsWith('flowchart')) {
+    svg.querySelector('style')?.append(`
+      svg[aria-roledescription^="flowchart"] .edgeLabel,
+      svg[aria-roledescription^="flowchart"] .edgeLabel :is(.labelBkg, span, p, rect) { background: transparent !important; }
+      svg[aria-roledescription^="flowchart"] .edgeLabel rect.background { fill: none !important; stroke: none !important; }
+    `);
     for (const rect of svg.querySelectorAll('.node > rect.basic.label-container')) {
       if (!Number(rect.getAttribute('rx')) && !Number(rect.getAttribute('ry'))) {
         rect.setAttribute('rx', '12');
@@ -93,5 +98,10 @@ export const renderAndPlaceDiagram = async ({
   graphDiv.style.maxWidth = '100%';
   container.replaceChildren(graphDiv);
   if (!rough) bindFunctions?.(graphDiv);
-  return { graphDiv, copy, rough };
+  return {
+    graphDiv,
+    copy,
+    rough,
+    background: config.themeVariables?.background as string | undefined
+  };
 };

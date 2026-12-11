@@ -42,12 +42,9 @@ A & B & C & D & E --> F & G & H & I & J & K & LongTest`
     await editPage.checkError('Error: Trying to checkout branch which is not yet created.');
   });
 
-  test('should update diagram after entire text is removed', async ({ editPage }) => {
+  test('should update diagram after entire text is removed', async ({ editPage, page }) => {
     await editPage.clearEditor();
-    await editPage.typeInEditor(
-      `graph LR
-	A-->Bike`
-    );
+    await page.keyboard.insertText('graph LR\n    A-->Bike');
     await editPage.checkTextInView('Bike');
   });
 });

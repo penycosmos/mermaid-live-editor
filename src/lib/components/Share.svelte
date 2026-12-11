@@ -53,7 +53,7 @@
     refreshLinks();
     theme = sanitizedConfig.theme ?? 'default';
     look = sanitizedConfig.look ?? 'classic';
-    mode = isDarkTheme(theme) ? 'dark' : 'light';
+    mode = (sanitizedConfig.darkMode ?? isDarkTheme(theme)) ? 'dark' : 'light';
   }}>
   <Dialog.Trigger
     class={buttonVariants({ variant: 'ghost', size: 'icon' })}

@@ -41,8 +41,8 @@
     }
     exporting = true;
     try {
-      const { graphDiv, copy, rough } = await getDiagram();
-      const svg = await prepareExportSvg(graphDiv, rough, copy());
+      const { graphDiv, copy, rough, background } = await getDiagram();
+      const svg = await prepareExportSvg(graphDiv, rough, copy(), background);
       const box = graphDiv.getBoundingClientRect();
       const width = svg.viewBox.baseVal.width || box.width;
       const height = svg.viewBox.baseVal.height || box.height;
@@ -79,7 +79,7 @@
       canvas.height = outputHeight;
       const context = canvas.getContext('2d');
       if (!context) throw new Error('无法创建图片画布');
-      context.fillStyle = getComputedStyle(document.body).getPropertyValue('--background');
+      context.fillStyle = svg.style.backgroundColor;
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob>((resolve, reject) =>

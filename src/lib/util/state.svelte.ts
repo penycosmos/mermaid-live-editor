@@ -1,3 +1,4 @@
+import { addAutoEntry } from '$/components/History/historyState.svelte';
 import { defaultState } from '$/constants';
 import type { ErrorHash, MarkerData, State, ValidatedState } from '$/types';
 import { resolve } from '$app/paths';
@@ -51,9 +52,10 @@ export function readStoredDiagram(): State {
 
 let viewportId: string | undefined;
 const themePreferenceStore = persisted<unknown>('diagramThemePreferences', {});
+const savedThemes = $derived(normalizeThemePreferences(themePreferenceStore.value));
 export const themePreferences = {
   get current() {
-    return normalizeThemePreferences(themePreferenceStore.value);
+    return savedThemes;
   }
 };
 
@@ -379,20 +381,10 @@ export const toggleDarkTheme = (dark: boolean, manage = true): void => {
 };
 
 export const selectDiagramTheme = (mode: DiagramMode, id: DiagramThemeId): void => {
-  let config: MermaidConfig;
-  try {
-    config = JSON.parse(input.mermaid) as MermaidConfig;
-    if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error();
-  } catch {
-    throw new Error('请先修复渲染配置，再选择主题');
-  }
-  siteDark = mode === 'dark';
-  themePreferenceStore.value = { ...themePreferences.current, enabled: true, [mode]: id };
-  updateConfig(
-    formatJSON(
-      resolveDiagramTheme(config, id, mode, validatedCurrent.diagramType ?? 'flowchart-v2')
-    )
-  );
+  const prefs = themePreferences.current;
+  if (!prefs.enabled) addAutoEntry($state.snapshot(input));
+  themePreferenceStore.value = { ...prefs, enabled: true, [mode]: id };
+  toggleDarkTheme(mode === 'dark');
 };
 
 const isOnlyDefaultTheme = (config: string): boolean => {

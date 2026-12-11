@@ -16,6 +16,17 @@ describe('diagram themes', () => {
     });
   });
 
+  it('读取旧版暂存的配色，忽略无法识别的选择', () => {
+    expect(
+      normalizeThemePreferences({
+        light: 'soft',
+        dark: 'one',
+        enabled: true,
+        pending: { light: 'solarized', dark: 'unknown' }
+      })
+    ).toEqual({ light: 'solarized', dark: 'one', enabled: true });
+  });
+
   it('replaces old appearance without mutating layout or the original config', () => {
     const config = {
       flowchart: { nodeSpacing: 80, theme: 'forest' },

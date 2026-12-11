@@ -4,13 +4,15 @@ import { keepDiagramLocal } from './offline';
 export const prepareExportSvg = async (
   source: SVGSVGElement,
   rough: boolean,
-  svg: SVGSVGElement
+  svg: SVGSVGElement,
+  background?: string
 ): Promise<SVGSVGElement> => {
   keepDiagramLocal(svg);
   svg.style.maxWidth = '100%';
   svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   svg.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink');
-  svg.style.backgroundColor = getComputedStyle(document.body).getPropertyValue('--background');
+  svg.style.backgroundColor =
+    background ?? getComputedStyle(document.body).getPropertyValue('--background');
   const sourceStyle = getComputedStyle(source);
   svg.style.fontFamily = sourceStyle.fontFamily;
   svg.style.letterSpacing = sourceStyle.letterSpacing;

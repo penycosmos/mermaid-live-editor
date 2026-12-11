@@ -1,39 +1,29 @@
 <script lang="ts">
-  import { mode } from 'mode-watcher';
-  import { cubicInOut } from 'svelte/easing';
-  import { type TransitionConfig } from 'svelte/transition';
-  import MoonIcon from '~icons/material-symbols/dark-mode-outline-rounded';
-  import SunIcon from '~icons/material-symbols/light-mode-outline-rounded';
+  import { Monitor, Moon, Sun } from 'lucide-svelte';
+  import { mode, userPrefersMode } from 'mode-watcher';
 
-  const spin = (
-    node: Element,
-    { duration = 400, easing = cubicInOut, clockWise = true } = {}
-  ): TransitionConfig => {
-    const style = getComputedStyle(node);
-    const opacity = +style.opacity;
-    const transform = style.transform === 'none' ? '' : style.transform;
-    return {
-      duration,
-      easing,
-      css: (t, u) => `
-        transform: ${transform} rotate(${u * 90 * (clockWise ? 1 : -1)}deg);
-        opacity: ${opacity * t}
-      `
-    };
-  };
+  const icons = { system: Monitor, dark: Moon, light: Sun };
+  const Icon = $derived(icons[userPrefersMode.current]);
 </script>
 
-<div class="inline-grid">
-  {#key mode.current}
-    <div
-      in:spin={{ clockWise: true }}
-      out:spin={{ clockWise: false }}
-      class="col-start-1 row-start-1">
-      {#if mode.current === 'dark'}
-        <MoonIcon />
-      {:else}
-        <SunIcon />
-      {/if}
-    </div>
-  {/key}
-</div>
+{#key `${userPrefersMode.current}-${mode.current}`}
+  <span class="theme-icon inline-flex" aria-hidden="true"><Icon /></span>
+{/key}
+
+<style>
+  @media (prefers-reduced-motion: no-preference) {
+    .theme-icon {
+      animation: appear 240ms ease-out;
+    }
+    @keyframes appear {
+      from {
+        opacity: 0;
+        transform: rotate(-40deg) scale(0.75);
+      }
+      to {
+        opacity: 1;
+        transform: rotate(0) scale(1);
+      }
+    }
+  }
+</style>

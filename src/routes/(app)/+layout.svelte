@@ -11,7 +11,11 @@
     window.addEventListener('hashchange', initHandler);
     return () => window.removeEventListener('hashchange', initHandler);
   });
-  $effect(() => toggleDarkTheme(mode.current === 'dark', page.route.id === '/(app)/edit'));
+  $effect(() => {
+    if (mode.current) {
+      toggleDarkTheme(mode.current === 'dark', page.route.id === '/(app)/edit');
+    }
+  });
 </script>
 
 <ModeWatcher />

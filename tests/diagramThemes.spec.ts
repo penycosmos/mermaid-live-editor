@@ -39,12 +39,12 @@ for (const layout of ['dagre', 'elk']) {
     for (const mode of ['亮色', '暗色'] as const) {
       await choose(page, mode);
       await expect
-        .poll(async () => (await colors(page)).label)
-        .toBe(mode === '亮色' ? 'rgb(248, 250, 252)' : 'rgb(29, 41, 49)');
+        .poll(async () => (await colors(page)).text)
+        .toBe(mode === '亮色' ? 'rgb(32, 41, 54)' : 'rgb(230, 237, 241)');
       const actual = await colors(page);
       expect(new Set(actual.fills.slice(0, 100)).size).toBe(100);
       expect(actual.fills.slice(100)).toEqual(['rgb(185, 28, 28)', 'rgb(22, 101, 52)']);
-      expect(actual.text).toBe(mode === '亮色' ? 'rgb(32, 41, 54)' : 'rgb(230, 237, 241)');
+      expect(actual.label).toBe('rgba(0, 0, 0, 0)');
     }
     expect(
       await page.evaluate(
@@ -68,19 +68,18 @@ test('remembers separate choices after reload, new diagram and mobile selection'
 }) => {
   await page.goto('/edit');
   await page.getByRole('button', { name: '图表主题', exact: true }).click();
+  await choose(page, '暗色', 'One');
   await choose(page, '亮色');
-  await choose(page, '暗色', '默认');
-  await page.getByTestId(TID.themeToggleButton).click();
-  await expect.poll(async () => (await colors(page)).label).toBe('rgb(248, 250, 252)');
+  await expect.poll(async () => (await colors(page)).text).toBe('rgb(32, 41, 54)');
   await page.reload();
-  await expect.poll(async () => (await colors(page)).label).toBe('rgb(248, 250, 252)');
+  await expect.poll(async () => (await colors(page)).text).toBe('rgb(32, 41, 54)');
   await page.getByRole('button', { name: '新建图表', exact: true }).click();
-  await expect.poll(async () => (await colors(page)).label).toBe('rgb(248, 250, 252)');
+  await expect.poll(async () => (await colors(page)).text).toBe('rgb(32, 41, 54)');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: '图表主题', exact: true }).click();
   await choose(page, '暗色');
   await page.getByRole('button', { name: '收起侧栏', exact: true }).click();
-  await expect.poll(async () => (await colors(page)).label).toBe('rgb(29, 41, 49)');
+  await expect.poll(async () => (await colors(page)).text).toBe('rgb(230, 237, 241)');
   await expect(page.locator('html')).toHaveClass(/dark/);
 });
 
@@ -91,12 +90,11 @@ test('readonly link, exports and both embed formats retain the selected appearan
   await page.goto('/edit');
   await page.getByRole('button', { name: '图表主题', exact: true }).click();
   await choose(page, '暗色');
-  await expect.poll(async () => (await colors(page)).label).toBe('rgb(29, 41, 49)');
+  await expect.poll(async () => (await colors(page)).text).toBe('rgb(230, 237, 241)');
   const expected = await colors(page);
-  const viewUrl = await page.getByRole('link', { name: '全屏查看' }).getAttribute('href');
-  if (!viewUrl) throw new Error('View URL is missing');
-  const viewer = await context.newPage();
-  await viewer.goto(viewUrl);
+  const opened = page.waitForEvent('popup');
+  await page.getByRole('link', { name: '全屏查看' }).click();
+  const viewer = await opened;
   await expect.poll(async () => (await colors(viewer)).fills).toEqual(expected.fills);
   await viewer.close();
 
@@ -137,7 +135,7 @@ test('readonly link, exports and both embed formats retain the selected appearan
     expect(bytes.length).toBeGreaterThan(1000);
     if (format === 'svg') {
       expect(bytes.toString()).toContain('sibling-index()');
-      expect(bytes.toString().includes('rgb(29, 41, 49)')).toBe(true);
+      expect(bytes.toString()).toContain('background: transparent !important');
     } else {
       expect(bytes.subarray(1, 4).toString()).toBe('PNG');
       const found = await page.evaluate(
@@ -206,5 +204,86 @@ for (const [name, code, marker] of [
         )
       ).toBeUndefined();
     }
+  });
+}
+
+test('点击卡片立即换色，跟随系统时选同色系保留跟随，跨色系切换外观', async ({ page }) => {
+  await page.goto('/edit');
+  const view = page.locator('#view');
+  const toggle = page.getByTestId(TID.themeToggleButton);
+  await page.getByRole('button', { name: '图表主题', exact: true }).click();
+  await expect(page.getByRole('button', { name: /主题：默认$/ })).toHaveCount(0);
+
+  await choose(page, '亮色', 'Solarized');
+  await expect(view).toHaveCSS('background-color', 'rgb(253, 246, 227)');
+  await expect(toggle).toHaveAttribute('title', /当前为跟随系统/);
+  await choose(page, '暗色', 'Catppuccin');
+  await expect(view).toHaveCSS('background-color', 'rgb(30, 30, 46)');
+  await expect(toggle).toHaveAttribute('title', /当前为深色主题/);
+  await choose(page, '暗色', 'One');
+  await expect(view).toHaveCSS('background-color', 'rgb(40, 44, 52)');
+
+  await page.reload();
+  await expect(view).toHaveCSS('background-color', 'rgb(40, 44, 52)');
+  await toggle.click();
+  await expect(view).toHaveCSS('background-color', 'rgb(253, 246, 227)');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('title', /当前为跟随系统/);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(view).toHaveCSS('background-color', 'rgb(40, 44, 52)');
+});
+
+test('三套导入配色的亮暗画布和节点与卡片预览一致', async ({ page }) => {
+  await page.goto('/edit');
+  await page.getByRole('button', { name: '图表主题', exact: true }).click();
+  for (const name of ['Catppuccin', 'One', 'Solarized']) {
+    for (const mode of ['亮色', '暗色'] as const) {
+      const card = page.getByRole('button', { name: `${mode}主题：${name}`, exact: true });
+      const preview = await card.locator('svg.theme-preview').evaluate((svg) => ({
+        background: getComputedStyle(svg).backgroundColor,
+        fills: [...svg.querySelectorAll('rect')].map((rect) => getComputedStyle(rect).fill)
+      }));
+      await card.click();
+      await expect(page.locator('#view')).toHaveCSS('background-color', preview.background);
+      await expect.poll(async () => (await colors(page)).fills.slice(0, 3)).toEqual(preview.fills);
+    }
+  }
+});
+
+for (const htmlLabels of [true, false]) {
+  test(`示例中的四个连线标签只绘制文字，预览与 SVG 一致（HTML 标签 ${htmlLabels}）`, async ({
+    page,
+    context
+  }) => {
+    await page.goto(
+      `/edit#${serializeState({ ...defaultState, mermaid: JSON.stringify({ htmlLabels }) })}`
+    );
+    const check = async (target: Page) => {
+      const labels = target.locator('g.edgeLabel').filter({ hasText: /Get money|One|Two|Three/ });
+      await expect(labels).toHaveText(['Get money', 'One', 'Two', 'Three']);
+      for (const label of await labels.all()) {
+        await expect(label).toBeVisible();
+        const backgrounds = await label.evaluate((root) =>
+          [root, ...root.querySelectorAll('*')].some((element) => {
+            const style = getComputedStyle(element);
+            return (
+              style.backgroundColor !== 'rgba(0, 0, 0, 0)' ||
+              (element.localName === 'rect' && (style.fill !== 'none' || style.stroke !== 'none'))
+            );
+          })
+        );
+        expect(backgrounds).toBe(false);
+      }
+    };
+    await check(page);
+    await page.getByRole('button', { name: '导出', exact: true }).click();
+    const pending = page.waitForEvent('download');
+    await page.getByTestId(TID.downloadSVG).click();
+    const path = await (await pending).path();
+    if (!path) throw new Error('缺少导出的文件');
+    const exported = await context.newPage();
+    await exported.setContent(await readFile(path, 'utf8'));
+    await check(exported);
+    await exported.close();
   });
 }

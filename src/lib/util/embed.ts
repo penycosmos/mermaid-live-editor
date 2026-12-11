@@ -128,7 +128,7 @@ export const resolveEmbedSettings = (url: URL): ResolvedEmbed => {
   const mode: EmbedMode =
     modeParam === 'dark' || modeParam === 'light'
       ? modeParam
-      : isDarkTheme(theme)
+      : (theme === 'base' ? config.darkMode : isDarkTheme(theme))
         ? 'dark'
         : 'light';
 

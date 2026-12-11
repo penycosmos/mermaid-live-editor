@@ -17,6 +17,7 @@ export const TID = {
 
 export const MERMAID_THEMES = [
   'default',
+  'base',
   'neutral',
   'forest',
   'dark',

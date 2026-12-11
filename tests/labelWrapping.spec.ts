@@ -50,8 +50,8 @@ for (const layout of ['dagre', 'elk']) {
     );
     await expectManualLineBreaks(page);
     await page.getByRole('button', { name: '图表主题', exact: true }).click();
-    for (const mode of ['亮色', '暗色']) {
-      for (const name of ['柔和彩色', '默认']) {
+    for (const mode of ['亮色', '暗色'] as const) {
+      for (const name of ['柔和彩色', 'Catppuccin']) {
         const previous = await page.locator('#view svg').getAttribute('id');
         await page.getByRole('button', { name: `${mode}主题：${name}`, exact: true }).click();
         await expect(page.locator('#view svg')).not.toHaveAttribute('id', previous ?? '');

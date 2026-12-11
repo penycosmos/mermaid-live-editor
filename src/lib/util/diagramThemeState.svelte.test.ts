@@ -21,8 +21,8 @@ const settled = () =>
   );
 const config = () => JSON.parse(inputState.mermaid);
 
-describe('theme panel state', () => {
-  it('keeps legacy CSS until selected, remembers both modes and preserves layout', async () => {
+describe('主题配色应用', () => {
+  it('选择卡片后立即更新配色并保留布局', async () => {
     toggleDarkTheme(false);
     replaceInputState({
       ...defaultState,
@@ -34,33 +34,35 @@ describe('theme panel state', () => {
     await settled();
     expect(config()).toMatchObject({ layout: 'elk', theme: 'redux-color' });
     expect(config().themeCSS).toContain('sibling-index()');
-    selectDiagramTheme('dark', 'default');
+    selectDiagramTheme('dark', 'catppuccin');
     await settled();
-    expect(config().themeCSS).toBeUndefined();
-    expect(config().theme).toBe('redux-dark-color');
-    expect(themePreferences.current).toEqual({ light: 'soft', dark: 'default', enabled: true });
+    expect(config().themeVariables.background).toBe('#1e1e2e');
+    expect(themePreferences.current).toMatchObject({
+      light: 'soft',
+      dark: 'catppuccin',
+      enabled: true
+    });
     toggleDarkTheme(false);
     await settled();
     expect(config().themeCSS).toContain('sibling-index()');
     expect(JSON.parse(localStorage.getItem('diagramThemePreferences') ?? '{}').light).toBe('soft');
   });
 
-  it('follows the last choice and applies preferences to replacement diagrams', async () => {
-    selectDiagramTheme('light', 'default');
+  it('编辑或替换图表时只沿用已应用的配色', async () => {
     selectDiagramTheme('dark', 'soft');
-    selectDiagramTheme('light', 'soft');
+    selectDiagramTheme('light', 'one');
     await settled();
     expect(config().darkMode).toBe(false);
     replaceInputState({ ...defaultState });
     await settled();
-    expect(config().themeCSS).toContain('sibling-index()');
+    expect(config().themeVariables.background).toBe('#fafafa');
     updateCode('pie\n "A": 1');
     await settled();
-    expect(config().theme).toBe('default');
+    expect(config().theme).toBe('base');
     expect(config().themeCSS).toBeUndefined();
   });
 
-  it('does not overwrite snapshot appearances on the readonly route', async () => {
+  it('只读页面保留图表快照的外观', async () => {
     toggleDarkTheme(false, false);
     updateConfig('{"theme":"redux-dark-color","themeCSS":"snapshot"}');
     await settled();
@@ -70,12 +72,13 @@ describe('theme panel state', () => {
     expect(config().themeCSS).not.toBe('snapshot');
   });
 
-  it('rejects invalid JSON without changing preferences or the draft', async () => {
+  it('选择配色后保留有语法错误的草稿，修复配置后应用', async () => {
     updateConfig('{ broken');
     await settled();
-    const before = themePreferences.current;
-    expect(() => selectDiagramTheme('dark', 'default')).toThrow('请先修复渲染配置');
+    selectDiagramTheme('dark', 'solarized');
     expect(inputState.mermaid).toBe('{ broken');
-    expect(themePreferences.current).toEqual(before);
+    updateConfig('{}');
+    await settled();
+    expect(config().themeVariables.background).toBe('#002b36');
   });
 });

@@ -28,7 +28,7 @@
   } from '$/util/state.svelte';
   import { initHandler } from '$/util/util';
   import { notify } from '$/util/notify';
-  import { mode, setMode } from 'mode-watcher';
+  import { userPrefersMode, setMode } from 'mode-watcher';
   import { onDestroy, onMount } from 'svelte';
   import {
     Code2,
@@ -43,6 +43,10 @@
     Check,
     AlertCircle
   } from 'lucide-svelte';
+
+  const nextModes = { system: 'dark', dark: 'light', light: 'system' } as const;
+  const modeNames = { system: '跟随系统', dark: '深色主题', light: '浅色主题' };
+  const nextMode = $derived(nextModes[userPrefersMode.current]);
 
   type Panel = 'code' | 'templates' | 'themes' | 'history';
   let panel = $state<Panel | null>(null);
@@ -150,8 +154,8 @@
         variant="ghost"
         size="icon"
         data-testid={TID.themeToggleButton}
-        title="切换为{mode.current === 'dark' ? '浅色' : '深色'}主题"
-        onclick={() => setMode(mode.current === 'dark' ? 'light' : 'dark')}><ThemeIcon /></Button>
+        title={`当前为${modeNames[userPrefersMode.current]}，切换为${modeNames[nextMode]}`}
+        onclick={() => setMode(nextMode)}><ThemeIcon /></Button>
       <Actions getDiagram={() => diagramView.getExportDiagram()} />
     </div>
     <input
