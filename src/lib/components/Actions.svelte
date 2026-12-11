@@ -30,7 +30,7 @@
     }
   };
 
-  const exportDiagram = async (format: 'png' | 'svg' | 'clipboard') => {
+  export async function exportDiagram(format: 'png' | 'svg' | 'clipboard') {
     if (exporting) return;
     if (
       imageSizeMode !== 'auto' &&
@@ -95,7 +95,7 @@
     } finally {
       exporting = false;
     }
-  };
+  }
 </script>
 
 <Dialog.Root>

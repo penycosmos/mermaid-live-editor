@@ -1,6 +1,7 @@
 <script lang="ts">
   import Actions from '$/components/Actions.svelte';
   import Editor from '$/components/Editor.svelte';
+  import DiagramContextMenu from '$/components/DiagramContextMenu.svelte';
   import DiagramThemes from '$/components/DiagramThemes.svelte';
   import History from '$/components/History/History.svelte';
   import { addAutoEntry, startAutoSave } from '$/components/History/historyState.svelte';
@@ -13,6 +14,7 @@
   import { Button } from '$/components/ui/button';
   import * as Resizable from '$/components/ui/resizable';
   import { DIAGRAM_LABELS, TID } from '$/constants';
+  import { detectDiagramType } from '$/util/mermaid';
   import { PanZoomState } from '$/util/panZoom';
   import {
     defaultState,
@@ -60,6 +62,7 @@
   let fileReadId = 0;
   let fileName = $state('未命名图表.mmd');
   let diagramView: View;
+  let actions: Actions;
   const panZoomState = new PanZoomState();
   const panels = [
     { id: 'code', label: '代码', icon: Code2 },
@@ -112,12 +115,26 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const pasteDiagram = (event: ClipboardEvent) => {
+    if (event.defaultPrevented || !(event.target instanceof Element)) return;
+    if (event.target !== document.body && !event.target.closest('.canvas-shell')) return;
+    if (event.target.closest('input, textarea, [contenteditable]:not([contenteditable="false"])'))
+      return;
+    const code = event.clipboardData?.getData('text/plain');
+    if (!code || !detectDiagramType(code, {})) return;
+    event.preventDefault();
+    if (code === inputState.code) return;
+    backup();
+    updateCode(code, { resetPanZoom: true, updateDiagram: true });
+    fileName = '未命名图表.mmd';
+  };
+
   onMount(initHandler);
   onMount(() => startAutoSave());
   onDestroy(() => fileReadId++);
 </script>
 
-<svelte:window bind:innerWidth={width} />
+<svelte:window bind:innerWidth={width} onpaste={pasteDiagram} />
 
 <div class="workspace flex h-full flex-col overflow-hidden">
   <header
@@ -156,7 +173,7 @@
         data-testid={TID.themeToggleButton}
         title={`当前为${modeNames[userPrefersMode.current]}，切换为${modeNames[nextMode]}`}
         onclick={() => setMode(nextMode)}><ThemeIcon /></Button>
-      <Actions getDiagram={() => diagramView.getExportDiagram()} />
+      <Actions bind:this={actions} getDiagram={() => diagramView.getExportDiagram()} />
     </div>
     <input
       class="hidden"
@@ -291,9 +308,13 @@
 
 {#snippet canvas()}
   <div class="canvas-shell relative h-full overflow-hidden">
-    <div class="h-full px-3 pt-4 pb-20">
-      <View bind:this={diagramView} {panZoomState} shouldShowGrid={validatedState.current.grid} />
-    </div>
+    <DiagramContextMenu
+      exportDiagram={(format) => actions.exportDiagram(format)}
+      reset={() => panZoomState.reset()}>
+      <div class="h-full px-3 pt-4 pb-20">
+        <View bind:this={diagramView} {panZoomState} shouldShowGrid={validatedState.current.grid} />
+      </div>
+    </DiagramContextMenu>
     <div class="pointer-events-none absolute inset-x-0 bottom-5 flex justify-center px-2">
       <div
         class="canvas-dock pointer-events-auto flex items-center rounded-xl border bg-card/95 p-1 shadow-sm backdrop-blur-sm">

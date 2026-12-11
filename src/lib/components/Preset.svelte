@@ -65,6 +65,7 @@
     Sankey: '桑基图',
     Sequence: '时序图',
     State: '状态图',
+    Swimlane: '泳道图',
     Timeline: '时间线',
     TreeView: '树形图',
     Treemap: '矩形树图',

@@ -98,6 +98,12 @@ type PreviewValidator = (
   sourceConfig: string
 ) => Promise<string | undefined>;
 let previewValidator: PreviewValidator | undefined;
+let previewStartedAt: number | undefined;
+let lastPreviewMs = 0;
+
+export const reportPreviewTime = (duration: number): void => {
+  lastPreviewMs = duration;
+};
 
 export function attachPreviewValidator(validate: PreviewValidator) {
   previewValidator = validate;
@@ -170,7 +176,10 @@ let lastValidation: { code: string; mermaid: string; result: ContentValidation }
 const processLatest = async () => {
   const { code, mermaid } = latest;
   if (lastValidation?.code !== code || lastValidation.mermaid !== mermaid) {
-    const result = await validateContent({ code, mermaid });
+    previewStartedAt = previewValidator ? performance.now() : undefined;
+    const result = await validateContent({ code, mermaid }).finally(() => {
+      previewStartedAt = undefined;
+    });
     if (!result.diagramType && !result.error) return;
     lastValidation = { code, mermaid, result };
   }
@@ -219,7 +228,10 @@ const persistAndProcess = (typing: boolean): void => {
   const now = performance.now();
   const edited =
     typing && (previous.code !== snapshot.code || previous.mermaid !== snapshot.mermaid);
-  const delay = edited && now - lastEdit < 150 ? 100 : 0;
+  // 小图即时刷新，慢图等输入停顿后再画。
+  const activeMs = previewStartedAt === undefined ? 0 : now - previewStartedAt;
+  const previewMs = Math.max(lastPreviewMs, activeMs);
+  const delay = edited && previewMs > 100 ? Math.min(500, Math.round(previewMs * 2)) : 0;
   if (edited) lastEdit = now;
   validationQueue.schedule(processLatest, delay);
 };

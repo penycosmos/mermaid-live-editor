@@ -5,6 +5,7 @@
     attachPreviewValidator,
     getCodeRevision,
     inputState,
+    reportPreviewTime,
     updateCodeStore,
     validatedState,
     waitForValidation
@@ -43,8 +44,10 @@
       prepared = undefined;
       const current = () =>
         container?.isConnected && code === inputState.code && sourceConfig === inputState.mermaid;
+      const started = performance.now();
       const result = await prepareDiagram(code, config, uniqueID('graph-'), current);
       if (!result) return;
+      reportPreviewTime(performance.now() - started);
       if (current()) prepared = { code, config: key, sourceConfig, result };
       return result.diagramType;
     });

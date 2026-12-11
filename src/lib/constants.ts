@@ -76,6 +76,7 @@ export const DIAGRAM_LABELS: Record<string, string> = {
   sankey: '桑基图',
   sequence: '时序图',
   stateDiagram: '状态图',
+  swimlane: '泳道图',
   timeline: '时间线',
   treeView: '树形图',
   treemap: '矩形树图',

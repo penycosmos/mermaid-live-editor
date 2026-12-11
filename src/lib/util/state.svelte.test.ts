@@ -11,6 +11,7 @@ import {
   loadState,
   readStoredDiagram as readStoredState,
   refreshLinks,
+  reportPreviewTime,
   replaceInputState,
   toggleDarkTheme,
   updateCode,
@@ -150,6 +151,30 @@ describe('viewport updates reuse content validation', () => {
     expect(readStoredState().zoom).toBe(2);
     localStorage.setItem('diagramViewport', JSON.stringify({ id: '其他文档', zoom: 10 }));
     expect(readStoredState().zoom).toBeUndefined();
+  });
+
+  it('慢图输入立即保存，停顿后只校验最新源码', async () => {
+    const render = vi.fn(async () => 'flowchart-v2');
+    const detach = attachPreviewValidator(render);
+    await waitForValidation();
+    render.mockClear();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    reportPreviewTime(200);
+    try {
+      updateCode('flowchart TD\n A --> B');
+      await vi.advanceTimersByTimeAsync(300);
+      updateCode('flowchart TD\n A --> C');
+      expect(readStoredState().code).toBe(inputState.code);
+      await vi.advanceTimersByTimeAsync(399);
+      expect(render).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(render).toHaveBeenCalledOnce();
+      expect(render.mock.calls[0]).toContain(inputState.code);
+    } finally {
+      reportPreviewTime(0);
+      vi.useRealTimers();
+      detach();
+    }
   });
 
   it('画布绘制同时完成语法校验，导出可立即处理连续输入的最新版', async () => {
