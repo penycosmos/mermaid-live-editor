@@ -299,6 +299,41 @@ describe('wheel zoom', () => {
 });
 
 describe('smooth wheel rendering', () => {
+  it('每帧绘制前收到多次滚轮输入时持续缩放，且每帧只更新一次', () => {
+    const changed = vi.fn();
+    state.onPanZoomChange = changed;
+    wheel();
+    frame(16);
+    for (let i = 0; i < 6; i++) {
+      const previous = changed.mock.lastCall?.[1];
+      now += 16;
+      wheel(-10);
+      wheel(-10);
+      frame(0);
+      expect(changed).toHaveBeenCalledTimes(i + 2);
+      expect(changed.mock.lastCall?.[1]).toBeGreaterThan(previous);
+    }
+    settle();
+    expect(instance.getZoom()).toBeCloseTo(1.1 ** 2.2, 10);
+  });
+
+  it('滚轮间隔略长时复用预览，停止后才更新内部图形', () => {
+    const readMatrix = vi.spyOn(svg, 'getScreenCTM');
+    wheel();
+    frame(100);
+    frame(40);
+    wheel();
+    frame(100);
+    const previous = svg.style.transform;
+    frame(40);
+    expect(svg.style.transform).not.toBe(previous);
+    expect(instance.getZoom()).toBe(1);
+    expect(readMatrix).toHaveBeenCalledOnce();
+    settle();
+    expect(instance.getZoom()).toBeCloseTo(1.1 ** 2, 10);
+    expect(svg.style.transform).toBe('');
+  });
+
   it('animates the visible camera without updating SVG geometry every frame', () => {
     const changed = vi.fn();
     const readMatrix = vi.spyOn(svg, 'getScreenCTM');
@@ -378,7 +413,8 @@ describe('smooth wheel rendering', () => {
   it('accepts wheel input on blank canvas while a native commit is pending', () => {
     state.setWheelRenderMode('smooth');
     wheel();
-    frame(100);
+    frame(200);
+    expect(instance.getZoom()).toBe(1.1);
     expect(svg.style.transform).not.toBe('');
     container.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, clientX: 700, clientY: 550 }));
     settle();

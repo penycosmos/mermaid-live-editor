@@ -153,6 +153,25 @@ describe('viewport updates reuse content validation', () => {
     expect(readStoredState().zoom).toBeUndefined();
   });
 
+  it('连续缩放时链接使用当前位置，本地存储合并写入并保留最后一帧', () => {
+    vi.useFakeTimers();
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    try {
+      for (let zoom = 1; zoom <= 12; zoom++) {
+        updateCodeStore({ zoom }, true);
+        vi.advanceTimersByTime(50);
+      }
+      expect(write).toHaveBeenCalledOnce();
+      expect(readStoredState().zoom).toBe(10);
+      expect(deserializeState(refreshLinks().view.split('#')[1]).zoom).toBe(12);
+      vi.advanceTimersByTime(50);
+      expect(write).toHaveBeenCalledTimes(2);
+      expect(readStoredState().zoom).toBe(12);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('慢图输入立即保存，停顿后只校验最新源码', async () => {
     const render = vi.fn(async () => 'flowchart-v2');
     const detach = attachPreviewValidator(render);

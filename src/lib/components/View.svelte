@@ -53,8 +53,10 @@
       return result.diagramType;
     });
     panZoomState.onPanZoomChange = (pan, zoom) => {
+      if (inputState.zoom === zoom && inputState.pan?.x === pan.x && inputState.pan.y === pan.y)
+        return;
       onFrame?.();
-      updateCodeStore({ pan, zoom });
+      updateCodeStore({ pan, zoom }, panZoomState.isWheelZooming);
     };
     return () => {
       detach();

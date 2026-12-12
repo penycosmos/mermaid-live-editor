@@ -2,6 +2,7 @@ import { addAutoEntry } from '$/components/History/historyState.svelte';
 import { defaultState } from '$/constants';
 import type { ErrorHash, MarkerData, State, ValidatedState } from '$/types';
 import { resolve } from '$app/paths';
+import debounce from 'lodash-es/debounce';
 import type { MermaidConfig } from 'mermaid';
 import { untrack } from 'svelte';
 import { v4 as uuid } from 'uuid';
@@ -212,7 +213,16 @@ export async function snapshotForSave(): Promise<State> {
   return saved;
 }
 
+const saveViewport = () => {
+  if (!viewportId || readJSON<{ id?: string }>(VIEWPORT_KEY, {}).id !== viewportId) return;
+  const { pan, zoom, renderCount } = snapshot;
+  writeJSON(VIEWPORT_KEY, { id: viewportId, pan, zoom, renderCount });
+};
+
+const saveZoom = debounce(saveViewport, 100, { maxWait: 500 });
+
 const persistAndProcess = (typing: boolean): void => {
+  saveZoom.cancel();
   const previous = snapshot;
   snapshot = $state.snapshot(input);
   viewportId = uuid();
@@ -299,7 +309,7 @@ const applyPartial = (state: State, newState: Partial<State>): void => {
   Object.assign(state, newState, { renderCount });
 };
 
-export const updateCodeStore = (newState: Partial<State>): void => {
+export const updateCodeStore = (newState: Partial<State>, deferViewport = false): void => {
   const keys = Object.keys(newState);
   if (viewportId && keys.length && keys.every((key) => key === 'pan' || key === 'zoom')) {
     untrack(() => {
@@ -309,9 +319,12 @@ export const updateCodeStore = (newState: Partial<State>): void => {
         zoom: input.zoom,
         renderCount: input.renderCount
       };
-      if (readJSON<{ id?: string }>(VIEWPORT_KEY, {}).id === viewportId)
-        writeJSON(VIEWPORT_KEY, { ...viewport, id: viewportId });
       snapshot = { ...snapshot, ...viewport };
+      if (deferViewport) saveZoom();
+      else {
+        saveZoom.cancel();
+        saveViewport();
+      }
       latest = validatedStateOf(snapshot);
       if (lastValidation?.code === snapshot.code && lastValidation.mermaid === snapshot.mermaid)
         validatedCurrent = Object.assign(latest, lastValidation.result);
@@ -453,8 +466,12 @@ export const loadStateFromURL = (): void => {
 
 export const initURLSubscription = (): void => {
   if (!updateHash) {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) saveZoom.flush();
+    });
     // 刷新可能发生在地址同步之前，按标签页与原地址识别尚未同步的位置。
     window.addEventListener('pagehide', () => {
+      saveZoom.flush();
       if (viewportId) sessionStorage.setItem(RELOAD_KEY, `${viewportId} ${location.href}`);
     });
     let timer: ReturnType<typeof setTimeout>;

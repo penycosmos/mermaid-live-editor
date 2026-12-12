@@ -79,6 +79,7 @@
     history: '本地历史'
   };
 
+  const frameWindow = 500;
   let fps = $state(0);
   let frameCount = 0;
   let lastFrame = -1;
@@ -95,6 +96,7 @@
     // 图表替换和视口调整可能在同一帧完成，只计一次。
     const time = document.timeline.currentTime;
     if (document.hidden || typeof time !== 'number' || time === lastFrame) return;
+    if (frameTimer !== undefined && time - lastFrame >= frameWindow) resetFrameRate();
     lastFrame = time;
     if (frameTimer !== undefined) {
       frameCount++;
@@ -107,7 +109,7 @@
       fps = Math.round((frameCount * 1000) / (lastFrame - start));
       start = lastFrame;
       frameCount = 0;
-    }, 500);
+    }, frameWindow);
   };
 
   const backup = () => addAutoEntry($state.snapshot(inputState));

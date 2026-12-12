@@ -6,6 +6,7 @@ type PanZoom = typeof panzoom;
 const MIN_ZOOM = 0.2;
 const MAX_ZOOM = 12;
 const WHEEL_DURATION = 100;
+const WHEEL_IDLE = 200;
 export type WheelRenderMode = 'crisp' | 'smooth';
 
 export class PanZoomState {
@@ -29,8 +30,9 @@ export class PanZoomState {
     clientX: number;
     clientY: number;
     direction: number;
-    from: number;
-    start: number;
+    lastFrame: number;
+    lastInput: number;
+    remaining: number;
     target: number;
   };
   private isDirty = false;
@@ -175,6 +177,10 @@ export class PanZoomState {
     return this.renderMode;
   }
 
+  public get isWheelZooming() {
+    return !!this.wheel;
+  }
+
   public setWheelRenderMode(mode: WheelRenderMode) {
     if (mode === this.renderMode) return;
     this.finishInteraction();
@@ -237,36 +243,57 @@ export class PanZoomState {
     // Accumulate notches regardless of their timing; reverse from the current view.
     const base = this.wheel?.direction === direction ? this.wheel.target : from;
     const target = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, base * 1.1 ** steps));
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.finishInteraction();
+      this.zoomAtPointer(target, event);
+      return;
+    }
+    if (target === (this.wheel?.target ?? from)) return;
+    const now = performance.now();
+    const interval = this.wheel ? now - this.wheel.lastInput : 0;
     this.wheel = {
       clientX: event.clientX,
       clientY: event.clientY,
       direction,
-      from,
-      start: performance.now(),
+      lastFrame: this.wheel?.lastFrame ?? now,
+      lastInput: now,
+      // 滚轮每格间隔较长时，让动画覆盖下一格，并留出少量时间应对输入抖动。
+      remaining: Math.min(WHEEL_IDLE, Math.max(WHEEL_DURATION, interval * 1.25)),
       target
     };
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      this.finishInteraction();
-      this.zoomAtPointer(target, event);
-    } else if (this.frame === undefined) {
-      this.frame = requestAnimationFrame(this.animateWheel);
-    }
+    if (this.frame === undefined) this.frame = requestAnimationFrame(this.animateWheel);
   };
 
   private animateWheel = (timestamp: number) => {
     this.frame = undefined;
     const wheel = this.wheel;
-    if (!wheel || !this.svg?.isConnected) {
+    if (!wheel || !this.pzoom || !this.svg?.isConnected) {
       this.cancelPendingChanges();
       return;
     }
-    const progress = Math.max(0, Math.min(1, (timestamp - wheel.start) / WHEEL_DURATION));
-    const zoom =
-      progress === 1
-        ? wheel.target
-        : wheel.from * (wheel.target / wheel.from) ** (1 - (1 - progress) ** 3);
+    // 滚轮事件可能晚于当前帧的时间戳。沿用上一帧计时，避免高频输入使进度反复归零。
+    const elapsed = Math.max(0, timestamp - wheel.lastFrame);
+    wheel.lastFrame = timestamp;
+    if (wheel.remaining > 0 && elapsed > 0) {
+      const progress = Math.min(1, elapsed / wheel.remaining);
+      const from = this.preview?.zoom ?? this.pzoom.getZoom();
+      const zoom =
+        progress === 1 ? wheel.target : from * (wheel.target / from) ** (1 - (1 - progress) ** 3);
+      if (zoom !== from) this.applyWheelZoom(zoom, wheel);
+    }
+    wheel.remaining -= elapsed;
+    // 短暂停顿时保留预览，避免相邻两次滚动之间重绘整张图。
+    if (wheel.remaining > 0 || (this.preview && timestamp - wheel.lastInput < WHEEL_IDLE)) {
+      this.frame = requestAnimationFrame(this.animateWheel);
+      return;
+    }
+    this.wheel = undefined;
+    this.commitPreview();
+  };
+
+  private applyWheelZoom(zoom: number, pointer: { clientX: number; clientY: number }) {
     if (this.renderMode === 'smooth') this.beginPreview();
-    const point = this.pointerInSvg(wheel);
+    const point = this.pointerInSvg(pointer);
     if (point && this.preview && !this.preview.committing) {
       const preview = this.preview;
       const ratio = zoom / preview.zoom;
@@ -279,12 +306,7 @@ export class PanZoomState {
     } else if (point) {
       this.pzoom?.zoomAtPoint(zoom, point);
     }
-    if (progress < 1) this.frame = requestAnimationFrame(this.animateWheel);
-    else {
-      this.wheel = undefined;
-      this.commitPreview();
-    }
-  };
+  }
 
   private showPreview = () => {
     this.frame = undefined;

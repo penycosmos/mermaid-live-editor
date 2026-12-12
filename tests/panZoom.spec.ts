@@ -24,6 +24,25 @@ const storedState = (page: Page): Promise<State> =>
     return viewportId && id === viewportId ? { ...document, ...viewport } : document;
   });
 
+const expectSavedPreview = async (
+  page: Page,
+  initial: State,
+  { a, e, f }: Pick<DOMMatrix, 'a' | 'e' | 'f'>,
+  dx = 0,
+  dy = 0
+) => {
+  if (!initial.pan || !initial.zoom) throw new Error('缺少初始画布位置');
+  await expect
+    .poll(() => storedState(page))
+    .toMatchObject({
+      zoom: expect.closeTo(initial.zoom * a, 5),
+      pan: {
+        x: expect.closeTo(initial.pan.x * a + e + dx, 2),
+        y: expect.closeTo(initial.pan.y * a + f + dy, 2)
+      }
+    });
+};
+
 test('缩放后立即刷新能恢复尚未写入链接的位置', async ({ page }) => {
   await page.goto('/edit');
   await expect(page.locator('.svg-pan-zoom_viewport')).toBeVisible();
@@ -55,6 +74,31 @@ test('缩放后立即刷新能恢复尚未写入链接的位置', async ({ page 
   expect(expected.zoom).toBeGreaterThan(1);
   expect((await storedState(page)).zoom).toBeCloseTo(expected.zoom, 6);
   expect((await storedState(page)).pan).toEqual(expected.pan);
+});
+
+test('滚轮动画中刷新能恢复离开页面前的预览位置', async ({ page }) => {
+  await page.goto('/edit');
+  await expect(page.locator('.svg-pan-zoom_viewport')).toBeVisible();
+  await expect(page).toHaveURL(/#pako:/);
+  const initial = await storedState(page);
+  await page.locator('#container > svg').evaluate(async (element) => {
+    const svg = element as SVGSVGElement;
+    window.addEventListener('pagehide', () => {
+      sessionStorage.setItem('刷新前的画面', JSON.stringify(new DOMMatrix(svg.style.transform)));
+    });
+    svg.dispatchEvent(
+      new WheelEvent('wheel', { bubbles: true, deltaY: -500, clientX: 500, clientY: 300 })
+    );
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+  });
+  await page.reload();
+  await expect(page.locator('.svg-pan-zoom_viewport')).toBeVisible();
+  const visible = await page.evaluate(() =>
+    JSON.parse(sessionStorage.getItem('刷新前的画面') ?? '{}')
+  );
+  expect(visible.a).toBeGreaterThan(1);
+  await expectSavedPreview(page, initial, visible);
 });
 
 test('画布工具栏在悬停和聚焦时显示说明', async ({ page }) => {
@@ -119,12 +163,18 @@ test('smooth preview hands its visible viewport to a mouse drag on the fixed can
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
   await page.mouse.move(x, y);
+  const initial = await storedState(page);
   await container.evaluate(
     async (element, point) => {
       element.addEventListener(
         'pointerdown',
         () => {
-          element.setAttribute('data-before-drag', localStorage.getItem('diagramViewport') ?? '{}');
+          const svg = element.querySelector('svg');
+          if (!svg?.style.transform) throw new Error('拖拽前缺少预览');
+          element.setAttribute(
+            'data-before-drag',
+            JSON.stringify(new DOMMatrix(svg.style.transform))
+          );
         },
         { capture: true, once: true }
       );
@@ -139,16 +189,8 @@ test('smooth preview hands its visible viewport to a mouse drag on the fixed can
   await page.mouse.down();
   await page.mouse.move(x + 100, y + 80, { steps: 5 });
   await page.mouse.up();
-  const before: State = JSON.parse((await container.getAttribute('data-before-drag')) ?? '{}');
-  const { pan, zoom } = before;
-  if (!pan || zoom === undefined) throw new Error('Visible viewport is missing');
-  await expect.poll(async () => (await storedState(page)).zoom).toBeCloseTo(zoom, 6);
-  await expect
-    .poll(async () => (await storedState(page)).pan)
-    .toEqual({
-      x: expect.closeTo(pan.x + 100, 3),
-      y: expect.closeTo(pan.y + 80, 3)
-    });
+  const before = JSON.parse((await container.getAttribute('data-before-drag')) ?? '{}');
+  await expectSavedPreview(page, initial, before, 100, 80);
   await expect
     .poll(() =>
       page.locator('#container > svg').evaluate((svg) => (svg as SVGSVGElement).style.transform)
@@ -161,8 +203,9 @@ test('switching rendering modes during zoom preserves the visible viewport', asy
   await expect(page.locator('#view .node')).toHaveCount(100, { timeout: 15_000 });
   const mode = page.getByRole('button', { name: '缩放显示模式', exact: true });
   await expect(mode).toHaveText('流畅优先');
+  const initial = await storedState(page);
   const visible = await mode.evaluate(async (button) => {
-    const svg = document.querySelector('#container > svg');
+    const svg = document.querySelector<SVGSVGElement>('#container > svg');
     if (!svg) throw new Error('SVG is missing');
     const box = svg.getBoundingClientRect();
     svg.dispatchEvent(
@@ -175,10 +218,10 @@ test('switching rendering modes during zoom preserves the visible viewport', asy
     );
     await new Promise(requestAnimationFrame);
     await new Promise(requestAnimationFrame);
-    const visible = JSON.parse(localStorage.getItem('diagramViewport') ?? '{}') as State;
-    if (!(svg as SVGSVGElement).style.transform) throw new Error('Preview is not active');
+    if (!svg.style.transform) throw new Error('切换前缺少预览');
+    const { a, e, f } = new DOMMatrix(svg.style.transform);
     (button as HTMLButtonElement).click();
-    return visible;
+    return { a, e, f };
   });
   await expect(mode).toHaveText('清晰优先');
   await expect
@@ -186,11 +229,11 @@ test('switching rendering modes during zoom preserves the visible viewport', asy
       page.locator('#container > svg').evaluate((svg) => (svg as SVGSVGElement).style.transform)
     )
     .toBe('');
-  expect((await storedState(page)).zoom).toBe(visible.zoom);
-  expect((await storedState(page)).pan).toEqual(visible.pan);
-  if (visible.zoom === undefined) throw new Error('Visible zoom is missing');
+  await expectSavedPreview(page, initial, visible);
+  const { zoom } = await storedState(page);
+  if (zoom === undefined) throw new Error('未保存缩放倍数');
   await page.getByRole('button', { name: '放大', exact: true }).click();
-  await expect.poll(async () => (await storedState(page)).zoom).toBeCloseTo(visible.zoom * 1.1, 6);
+  await expect.poll(async () => (await storedState(page)).zoom).toBeCloseTo(zoom * 1.1, 6);
 });
 
 for (const renderMode of ['crisp', 'smooth']) {
