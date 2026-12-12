@@ -58,6 +58,8 @@
   });
   let width = $state(1200);
   let isMobile = $derived(width < 768);
+  let canvasWidth = $state(0);
+  const compactDock = $derived(canvasWidth < 416);
   let fileInput: HTMLInputElement;
   let fileReadId = 0;
   let fileName = $state('未命名图表.mmd');
@@ -75,6 +77,37 @@
     templates: '图表模板',
     themes: '图表主题',
     history: '本地历史'
+  };
+
+  let fps = $state(0);
+  let frameCount = 0;
+  let lastFrame = -1;
+  let frameTimer: number | undefined;
+
+  const resetFrameRate = () => {
+    window.clearInterval(frameTimer);
+    frameTimer = undefined;
+    frameCount = 0;
+    fps = 0;
+  };
+
+  const countFrame = () => {
+    // 图表替换和视口调整可能在同一帧完成，只计一次。
+    const time = document.timeline.currentTime;
+    if (document.hidden || typeof time !== 'number' || time === lastFrame) return;
+    lastFrame = time;
+    if (frameTimer !== undefined) {
+      frameCount++;
+      return;
+    }
+    // 首帧只记录起点，短暂拖拽结束后的静止时间不计入帧率。
+    let start = time;
+    frameTimer = window.setInterval(() => {
+      if (!frameCount) return resetFrameRate();
+      fps = Math.round((frameCount * 1000) / (lastFrame - start));
+      start = lastFrame;
+      frameCount = 0;
+    }, 500);
   };
 
   const backup = () => addAutoEntry($state.snapshot(inputState));
@@ -131,10 +164,12 @@
 
   onMount(initHandler);
   onMount(() => startAutoSave());
+  onDestroy(resetFrameRate);
   onDestroy(() => fileReadId++);
 </script>
 
 <svelte:window bind:innerWidth={width} onpaste={pasteDiagram} />
+<svelte:document onvisibilitychange={resetFrameRate} />
 
 <div class="workspace flex h-full flex-col overflow-hidden">
   <header
@@ -256,7 +291,10 @@
       >{DIAGRAM_LABELS[validatedState.current.diagramType ?? ''] ?? 'Mermaid 图表'}<span
         class="mx-2 opacity-40">/</span
       >数据仅保存在本机</span>
-    <span>{inputState.code.split('\n').length} 行</span>
+    <div class="flex items-center gap-3">
+      {#if compactDock}{@render frameRate()}{/if}
+      <span>{inputState.code.split('\n').length} 行</span>
+    </div>
   </footer>
 </div>
 
@@ -305,13 +343,26 @@
   </div>
 {/snippet}
 
+{#snippet frameRate()}
+  <span
+    class="flex w-16 items-baseline justify-center gap-1 text-xs tabular-nums select-none"
+    title="画布帧率，每半秒更新一次，静止时为 0">
+    <span class="w-[3ch] text-right font-medium text-foreground">{fps}</span>
+    <span class="text-[10px] text-muted-foreground">FPS</span>
+  </span>
+{/snippet}
+
 {#snippet canvas()}
-  <div class="canvas-shell relative h-full overflow-hidden">
+  <div class="canvas-shell relative h-full overflow-hidden" bind:clientWidth={canvasWidth}>
     <DiagramContextMenu
       exportDiagram={(format) => actions.exportDiagram(format)}
       reset={() => panZoomState.reset()}>
       <div class="h-full px-3 pt-4 pb-20">
-        <View bind:this={diagramView} {panZoomState} shouldShowGrid={validatedState.current.grid} />
+        <View
+          bind:this={diagramView}
+          {panZoomState}
+          shouldShowGrid={validatedState.current.grid}
+          onFrame={countFrame} />
       </div>
     </DiagramContextMenu>
     <div class="pointer-events-none absolute inset-x-0 bottom-5 flex justify-center px-2">
@@ -324,6 +375,10 @@
           compact />
         <span class="mx-1 h-5 w-px bg-border"></span>
         <SyncRoughToolbar />
+        {#if !compactDock}
+          <span class="ml-1 h-5 w-px bg-border"></span>
+          {@render frameRate()}
+        {/if}
       </div>
     </div>
   </div>

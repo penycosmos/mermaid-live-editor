@@ -18,8 +18,9 @@
 
   let {
     panZoomState = new PanZoomState(),
-    shouldShowGrid = true
-  }: { panZoomState?: PanZoomState; shouldShowGrid?: boolean } = $props();
+    shouldShowGrid = true,
+    onFrame
+  }: { panZoomState?: PanZoomState; shouldShowGrid?: boolean; onFrame?: () => void } = $props();
   let container: HTMLDivElement;
   let background = $state<string>();
   let error = $state(false);
@@ -51,7 +52,10 @@
       if (current()) prepared = { code, config: key, sourceConfig, result };
       return result.diagramType;
     });
-    panZoomState.onPanZoomChange = (pan, zoom) => updateCodeStore({ pan, zoom });
+    panZoomState.onPanZoomChange = (pan, zoom) => {
+      onFrame?.();
+      updateCodeStore({ pan, zoom });
+    };
     return () => {
       detach();
       prepared = undefined;
@@ -99,6 +103,7 @@
           });
           if (!isCurrent() || !next) return;
           diagram = next;
+          onFrame?.();
           background = next.background;
           if (panZoom) {
             try {
