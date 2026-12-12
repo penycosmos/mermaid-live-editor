@@ -92,12 +92,17 @@ test('readonly link, exports and both embed formats retain the selected appearan
   await page.getByRole('button', { name: '图表主题', exact: true }).click();
   await choose(page, '暗色');
   await expect.poll(async () => (await colors(page)).text).toBe('rgb(230, 237, 241)');
+  const openArrowSelector = 'marker path[d^="M 1 1 L"][d$="L 1 11"]';
+  const openArrow = page.locator(`#view ${openArrowSelector}`).first();
+  await expect(openArrow).toHaveCSS('fill', 'none');
+  const openArrowPath = await openArrow.getAttribute('d');
   const expected = await colors(page);
   expect(expected.fills[0]).toBe(expected.fills[2]);
   const opened = page.waitForEvent('popup');
   await page.getByRole('link', { name: '全屏查看' }).click();
   const viewer = await opened;
   await expect.poll(async () => (await colors(viewer)).fills).toEqual(expected.fills);
+  await expect(viewer.locator(`#view ${openArrowSelector}`).first()).toHaveCSS('fill', 'none');
   await viewer.close();
 
   await page.getByRole('button', { name: '本地链接与嵌入', exact: true }).click();
@@ -120,6 +125,10 @@ test('readonly link, exports and both embed formats retain the selected appearan
     await expect
       .poll(async () => (await colors(embed, '#embed-view')).fills)
       .toEqual(expected.fills);
+    await expect(embed.locator(`#embed-view ${openArrowSelector}`).first()).toHaveCSS(
+      'fill',
+      'none'
+    );
     await embed.close();
   }
   await page.keyboard.press('Escape');
@@ -138,6 +147,7 @@ test('readonly link, exports and both embed formats retain the selected appearan
     if (format === 'svg') {
       expect(bytes.toString()).toContain('sibling-index()');
       expect(bytes.toString()).toContain('background: transparent !important');
+      expect(bytes.toString()).toContain(`d="${openArrowPath}"`);
     } else {
       expect(bytes.subarray(1, 4).toString()).toBe('PNG');
       const found = await page.evaluate(
@@ -234,6 +244,89 @@ test('点击卡片立即换色，跟随系统时选同色系保留跟随，跨�
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(view).toHaveCSS('background-color', 'rgb(40, 44, 52)');
 });
+
+for (const htmlLabels of [true, false]) {
+  test(`手绘预览和导出保留主题排线、空心箭头和居中标签（HTML 标签 ${htmlLabels}）`, async ({
+    page
+  }) => {
+    const code = `flowchart LR
+      A["交易源<br/>NORMAL-OUTPUT-FILTER"]:::opSource -->|先处理| B[计算规则]:::opProcess
+      B <--> C[结果队列]:::opSink
+      style C fill:#137b93,stroke:#de6e28,color:#fff
+      linkStyle 0 stroke:#e78292,stroke-width:3px`;
+    await page.goto(
+      `/edit#${serializeState({ ...defaultState, code, mermaid: JSON.stringify({ htmlLabels }) })}`
+    );
+    await page.getByRole('button', { name: '图表主题', exact: true }).click();
+    await choose(page, '暗色', 'Catppuccin');
+    await expect(page.locator('#view')).toHaveCSS('background-color', 'rgb(30, 30, 46)');
+    const labels = page.locator('#view svg').locator(htmlLabels ? 'foreignObject' : 'text');
+    const nodeLabel = labels.filter({ hasText: '交易源' });
+    const expectCenteredLabel = async () => {
+      if (!htmlLabels) {
+        await expect(nodeLabel).toHaveCSS('text-anchor', 'middle');
+        return;
+      }
+      const offsets = await nodeLabel.locator('p').evaluate((paragraph) => {
+        const frame = paragraph.closest('foreignObject')?.getBoundingClientRect();
+        if (!frame) throw new Error('缺少标签画幅');
+        return [...paragraph.childNodes]
+          .filter((node) => node.nodeType === Node.TEXT_NODE)
+          .map((node) => {
+            const range = document.createRange();
+            range.selectNode(node);
+            const line = range.getBoundingClientRect();
+            return Math.abs(line.x + line.width / 2 - (frame.x + frame.width / 2));
+          });
+      });
+      expect(offsets).toHaveLength(2);
+      for (const offset of offsets) expect(offset).toBeLessThan(1);
+    };
+    await expectCenteredLabel();
+    const font = await nodeLabel.evaluate((label) => getComputedStyle(label).fontFamily);
+    await page.getByRole('button', { name: '手绘风格', exact: true }).click();
+
+    const sketch = page.locator('#view svg#graph-div');
+    const hatchColors = ['rgb(49, 57, 83)', 'rgb(61, 54, 82)', 'rgb(19, 123, 147)'];
+    const strokes = ['rgb(205, 214, 244)', 'rgb(231, 130, 146)', 'rgb(222, 110, 40)'];
+    for (const color of hatchColors) {
+      const hatch = sketch.locator(`path[stroke="${color}"][fill="none"]`).first();
+      await expect(hatch).toBeVisible();
+      await expect(hatch).toHaveAttribute('stroke-width', '2.8');
+      await expect(sketch.locator(`path[fill="${color}"]`)).toHaveCount(0);
+    }
+    for (const stroke of strokes)
+      await expect(sketch.locator(`path[stroke="${stroke}"]`).first()).toBeVisible();
+    const arrow = sketch.locator(`path[stroke="${strokes[1]}"][stroke-width="1.4"]`);
+    await expect(sketch.locator('path[stroke-width="1.4"]')).toHaveCount(3);
+    await expect(arrow).toHaveAttribute('fill', 'none');
+    const arrowPath = await arrow.getAttribute('d');
+    expect(new Set(arrowPath?.match(/M[^C]+/g))).toHaveProperty('size', 2);
+    await expectCenteredLabel();
+    await expect(nodeLabel).toHaveCSS('font-family', font);
+    await expect(nodeLabel).toHaveCSS(htmlLabels ? 'color' : 'fill', 'rgb(205, 214, 244)');
+    const edgeLabel = labels.filter({ hasText: '先处理' });
+    for (const label of [nodeLabel, edgeLabel]) {
+      const text = htmlLabels ? label.locator('div').first() : label;
+      await expect(text).toHaveCSS(
+        htmlLabels ? '-webkit-text-stroke-color' : 'stroke',
+        'rgb(30, 30, 46)'
+      );
+    }
+
+    await page.getByRole('button', { name: '导出', exact: true }).click();
+    const pending = page.waitForEvent('download');
+    await page.getByTestId(TID.downloadSVG).click();
+    const path = await (await pending).path();
+    if (!path) throw new Error('缺少导出的 SVG');
+    const markup = await readFile(path, 'utf8');
+    for (const stroke of [...hatchColors, ...strokes])
+      expect(markup).toContain(`stroke="${stroke}"`);
+    expect(markup).toContain(`d="${arrowPath}"`);
+    expect(markup).toContain('交易源');
+    expect(markup).toContain('paint-order: stroke');
+  });
+}
 
 test('三套导入配色的亮暗画布和节点与卡片预览一致', async ({ page }) => {
   await page.goto('/edit');

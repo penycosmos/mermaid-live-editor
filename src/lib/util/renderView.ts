@@ -19,6 +19,13 @@ function diagramSvg(markup: string, diagramType: string) {
       svg[aria-roledescription^="flowchart"] .edgeLabel :is(.labelBkg, span, p, rect) { background: transparent !important; }
       svg[aria-roledescription^="flowchart"] .edgeLabel rect.background { fill: none !important; stroke: none !important; }
     `);
+    // 节点标签沿用 Mermaid 测量好的画幅，手绘转换后也保留这份排版。
+    for (const label of svg.querySelectorAll<HTMLElement>('g.node .label foreignObject > div')) {
+      const width = Number(label.parentElement?.getAttribute('width'));
+      if (!(width > 0)) continue;
+      label.style.setProperty('width', `${width}px`, 'important');
+      label.style.setProperty('max-width', 'none', 'important');
+    }
     for (const rect of svg.querySelectorAll('.node > rect.basic.label-container')) {
       if (!Number(rect.getAttribute('rx')) && !Number(rect.getAttribute('ry'))) {
         rect.setAttribute('rx', '12');
@@ -37,6 +44,96 @@ export async function prepareDiagram(
 ) {
   await loadIconFonts(code);
   if (isCurrent()) return renderDiagram(config, code, id);
+}
+
+function normalizeSketchPaints(svg: SVGSVGElement) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) return;
+
+  const colors = new Map<string, { rgb: string; alpha: number }>();
+  const updates: (() => void)[] = [];
+  for (const element of svg.querySelectorAll<SVGElement>(
+    'path, rect, circle, ellipse, line, polygon, polyline, stop'
+  )) {
+    const style = getComputedStyle(element);
+    for (const property of element.localName === 'stop' ? ['stop-color'] : ['fill', 'stroke']) {
+      const color = style.getPropertyValue(property);
+      // 手绘库无法识别 color-mix() 计算后的 color(srgb …) 等颜色。
+      if (!/^(?:color|oklab|oklch|lab|lch)\(/.test(color)) continue;
+      let converted = colors.get(color);
+      if (!converted) {
+        context.clearRect(0, 0, 1, 1);
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+        const [r, g, b, opacity] = context.getImageData(0, 0, 1, 1).data;
+        converted = { rgb: `rgb(${r}, ${g}, ${b})`, alpha: opacity / 255 };
+        colors.set(color, converted);
+      }
+      const { rgb, alpha } = converted;
+      const opacity = style.getPropertyValue(`${property}-opacity`);
+      updates.push(() => {
+        if (property === 'stop-color') {
+          element.setAttribute(property, rgb);
+        } else {
+          element.style.setProperty(property, rgb, 'important');
+          if (alpha < 1) {
+            element.style.setProperty(
+              `${property}-opacity`,
+              String(Number(opacity || '1') * alpha),
+              'important'
+            );
+          }
+        }
+      });
+    }
+  }
+  updates.forEach((update) => update());
+}
+
+function keepSketchLabelsReadable(svg: SVGSVGElement, background: string) {
+  // 留出字形周围的空隙，避免排线和连线穿过文字。
+  const labels = ':is(g.node, g.edgeLabel, .cluster-label)';
+  for (const label of svg.querySelectorAll<HTMLElement>(`${labels} foreignObject > div`)) {
+    label.style.webkitTextStroke = `3px ${background}`;
+    label.style.paintOrder = 'stroke fill';
+  }
+  for (const label of svg.querySelectorAll<SVGTextElement>(`${labels} text`)) {
+    label.style.stroke = background;
+    label.style.strokeWidth = '3px';
+    label.style.strokeLinejoin = 'round';
+    label.style.paintOrder = 'stroke fill';
+  }
+}
+
+function useOpenArrowheads(svg: SVGSVGElement) {
+  // 两条长 10 的边在箭尖相交，夹角为 60°。
+  const tipX = 1 + 5 * Math.sqrt(3);
+  const arrowMarker =
+    /-(?:(?:point|barb|dependency|openArrow)(?:Start|End)|arrowhead|arrowend|filled-head)(?:-margin)?(?:_|$)/;
+  const arrowheads: SVGMarkerElement[] = [];
+  for (const marker of svg.querySelectorAll('marker')) {
+    if (!arrowMarker.test(marker.id)) continue;
+    const shape = marker.firstElementChild;
+    if (!shape) continue;
+    const { fill, stroke } = getComputedStyle(shape);
+    const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    arrow.setAttribute('d', `M 1 1 L ${tipX} 6 L 1 11`);
+    arrow.style.setProperty('fill', 'none', 'important');
+    arrow.style.setProperty('stroke', fill === 'none' ? stroke : fill, 'important');
+    arrow.style.strokeWidth = '1.4';
+    marker.replaceChildren(arrow);
+    marker.removeAttribute('viewBox');
+    marker.setAttribute('refX', String(tipX));
+    marker.setAttribute('refY', '6');
+    marker.setAttribute('markerWidth', '12');
+    marker.setAttribute('markerHeight', '12');
+    marker.setAttribute('markerUnits', 'userSpaceOnUse');
+    marker.setAttribute('orient', 'auto-start-reverse');
+    arrowheads.push(marker);
+  }
+  return arrowheads;
 }
 
 export const renderAndPlaceDiagram = async ({
@@ -60,6 +157,7 @@ export const renderAndPlaceDiagram = async ({
   const result = prepared ?? (await prepareDiagram(code, config, viewId, isCurrent));
   if (!result?.svg || !isCurrent()) return;
   const { svg, bindFunctions, diagramType } = result;
+  const background = config.themeVariables?.background as string | undefined;
   let graphDiv = diagramSvg(svg, diagramType);
   keepDiagramLocal(graphDiv);
   let copy = () => diagramSvg(svg, diagramType);
@@ -75,7 +173,37 @@ export const renderAndPlaceDiagram = async ({
     staging.append(graphDiv);
     container.append(staging);
     try {
+      useOpenArrowheads(graphDiv);
+      normalizeSketchPaints(graphDiv);
+      if (diagramType.startsWith('flowchart')) {
+        // 圆形端点保留外轮廓，避免小圆被排线漏掉。
+        for (const circle of graphDiv.querySelectorAll<SVGCircleElement>(
+          'marker > circle.arrowMarkerPath'
+        )) {
+          const { fill, strokeWidth } = getComputedStyle(circle);
+          if (fill !== 'none' && strokeWidth === '0px') circle.style.strokeWidth = '1px';
+        }
+        let canvasColor = background;
+        for (
+          let surface: HTMLElement | null = container;
+          !canvasColor && surface;
+          surface = surface.parentElement
+        ) {
+          const color = getComputedStyle(surface).backgroundColor;
+          if (color !== 'rgba(0, 0, 0, 0)') canvasColor = color;
+        }
+        if (canvasColor) keepSketchLabelsReadable(graphDiv, canvasColor);
+      }
       const renderer = new Svg2Roughjs(staging);
+      renderer.fontFamily = null;
+      renderer.randomize = false;
+      renderer.roughConfig = {
+        disableMultiStrokeFill: true,
+        fillWeight: 2.8,
+        hachureAngle: -55,
+        hachureGap: 5,
+        preserveVertices: true
+      };
       renderer.svg = graphDiv;
       const sketch = await renderer.sketch();
       if (!isCurrent()) return;
@@ -97,11 +225,21 @@ export const renderAndPlaceDiagram = async ({
   graphDiv.setAttribute('height', '100%');
   graphDiv.style.maxWidth = '100%';
   container.replaceChildren(graphDiv);
-  if (!rough) bindFunctions?.(graphDiv);
+  if (!rough) {
+    const arrowheads = useOpenArrowheads(graphDiv);
+    copy = () => {
+      const original = diagramSvg(svg, diagramType);
+      for (const marker of arrowheads) {
+        original.getElementById(marker.id)?.replaceWith(marker.cloneNode(true));
+      }
+      return original;
+    };
+    bindFunctions?.(graphDiv);
+  }
   return {
     graphDiv,
     copy,
     rough,
-    background: config.themeVariables?.background as string | undefined
+    background
   };
 };
