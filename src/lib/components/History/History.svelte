@@ -109,7 +109,7 @@
   );
 </script>
 
-<div class="flex h-full min-h-0 flex-col">
+<div class="flex h-full min-h-0 flex-col [&_.history-actions_svg]:size-4">
   <div role="tablist" aria-label="历史分类" class="flex shrink-0 gap-1 border-b px-3 py-2">
     <button
       role="tab"
@@ -125,7 +125,7 @@
       onclick={() => setMode('auto')}><HistoryIcon class="mr-1 inline size-3.5" />时间线</button>
   </div>
   <div class="shrink-0 border-b px-3 py-2">
-    <div class="flex items-center gap-2">
+    <div class="history-actions flex items-center gap-2">
       <Button
         size="icon"
         variant="ghost"
@@ -197,7 +197,7 @@
               </span>
             </div>
 
-            <div class="flex items-center gap-2">
+            <div class="history-actions flex items-center gap-2">
               <span class="text-sm whitespace-nowrap text-primary-foreground/50">
                 {dayjs(time).fromNow()}
               </span>
