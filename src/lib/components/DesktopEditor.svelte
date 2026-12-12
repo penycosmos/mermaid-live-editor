@@ -138,6 +138,50 @@
   });
 </script>
 
-<div class="relative h-full min-h-0 grow overflow-hidden">
+<div class="editor-frame relative h-full min-h-0 grow overflow-hidden">
   <div bind:this={divElement} id="editor" class="h-full w-full"></div>
 </div>
+
+<style>
+  .editor-frame:has(:global(.context-view .workbench-hover.compact)) {
+    overflow: visible;
+  }
+
+  /* 分栏组件以内联样式裁切内容，按钮提示出现时允许它越过边界。 */
+  :global([data-pane]:has(#editor .context-view .workbench-hover.compact)),
+  :global([data-pane-group]:has(#editor .context-view .workbench-hover.compact)) {
+    overflow: visible !important;
+  }
+
+  .editor-frame :global(.context-view:has(.workbench-hover.compact)) {
+    min-width: max-content;
+    pointer-events: none;
+  }
+
+  .editor-frame
+    :global(
+      .find-widget
+        :is(
+          .codicon-find-previous-match,
+          .codicon-find-next-match,
+          .codicon-find-selection,
+          .codicon-widget-close
+        )
+    ) {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+  }
+
+  .editor-frame :global(.find-widget .codicon-find-selection) {
+    display: grid;
+    margin-left: 3px;
+    place-items: center;
+  }
+
+  .editor-frame :global(.find-widget > .button.codicon-widget-close) {
+    /* 查找行从顶部 3px 开始，高 25px。 */
+    top: 5.5px;
+    right: 6px;
+  }
+</style>

@@ -19,7 +19,7 @@
   let keyboardNavigation = $state(false);
   const hasError = $derived(!!validatedState.current.error);
   const itemClass = $derived([
-    'cursor-default rounded-sm px-2 py-1.5 outline-none data-disabled:opacity-50',
+    'cursor-default rounded-sm px-2 py-1.5 outline-none not-data-disabled:hover:bg-accent not-data-disabled:hover:text-accent-foreground data-disabled:opacity-50 motion-safe:transition-colors',
     keyboardNavigation && 'data-highlighted:bg-accent data-highlighted:text-accent-foreground'
   ]);
 

@@ -4,6 +4,81 @@ import { cmd } from './utils';
 const storedText = (page: Page, field: 'code' | 'mermaid'): Promise<string> =>
   page.evaluate((field) => JSON.parse(localStorage.getItem('codeStore') ?? '{}')[field], field);
 
+test('桌面查找按钮对齐，单行提示露出侧栏边界且不遮挡按钮', async ({ page }) => {
+  await page.setViewportSize({ width: 1050, height: 900 });
+  await page.goto('/edit');
+  await page.getByRole('button', { name: '代码编辑', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Editor content', exact: true }).focus();
+  const modifier = await page.evaluate(() =>
+    navigator.userAgent.includes('Macintosh') ? 'Meta' : 'Control'
+  );
+  await page.keyboard.press(`${modifier}+f`);
+
+  const find = page.locator('#editor .find-widget.visible');
+  await expect(find).toBeVisible();
+
+  const actions = find.getByLabel(/^(Previous Match|Next Match|Find in Selection|Close)/);
+  await expect(actions).toHaveCount(4);
+  await expect
+    .poll(() =>
+      actions.evaluateAll((buttons) => {
+        const bounds = buttons.map((button) => button.getBoundingClientRect());
+        const gap = bounds[1].left - bounds[0].right;
+        return bounds.every(
+          ({ left, top, width, height }, index) =>
+            top === bounds[0].top &&
+            width === bounds[0].width &&
+            height === bounds[0].height &&
+            (index === 0 || Math.abs(left - bounds[index - 1].right - gap) < 0.5)
+        );
+      })
+    )
+    .toBe(true);
+
+  for (const label of ['Toggle Replace', 'Find in Selection', 'Close']) {
+    const button = find.getByLabel(new RegExp(`^${label}`));
+    await button.hover();
+    const tooltip = page.locator('#editor .workbench-hover.compact').filter({ hasText: label });
+    await expect(tooltip).toBeVisible();
+    const lines = await tooltip.locator('.hover-contents').evaluate((contents) => {
+      const range = document.createRange();
+      range.selectNodeContents(contents);
+      return new Set(Array.from(range.getClientRects(), ({ top }) => top)).size;
+    });
+    expect(lines).toBe(1);
+    const tooltipBounds = await tooltip.boundingBox();
+    const buttonBounds = await button.boundingBox();
+    if (!tooltipBounds || !buttonBounds) throw new Error('找不到提示或按钮的位置');
+    expect(tooltipBounds.y + tooltipBounds.height).toBeLessThan(buttonBounds.y);
+    await expect
+      .poll(() =>
+        button.evaluate((element) => {
+          const bounds = element.getBoundingClientRect();
+          return element.contains(
+            document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+          );
+        })
+      )
+      .toBe(true);
+    const visibleAbovePanel = await tooltip.evaluate((element: HTMLElement) => {
+      const bounds = element.getBoundingClientRect();
+      // 临时启用命中检测，确认提示确实画在面板上方。
+      const previous = element.style.pointerEvents;
+      element.style.pointerEvents = 'auto';
+      try {
+        return element.contains(
+          document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + 4)
+        );
+      } finally {
+        element.style.pointerEvents = previous;
+      }
+    });
+    expect(visibleAbovePanel).toBe(true);
+    await page.mouse.move(0, 0);
+    await expect(tooltip).toBeHidden();
+  }
+});
+
 for (const mobile of [false, true]) {
   for (const field of ['code', 'mermaid'] as const) {
     test(`${mobile ? 'mobile' : 'desktop'} ${field} preserves undo across sidebar changes`, async ({
