@@ -11,10 +11,8 @@
   import { silentlySanitizeConfig } from '$/util/sanitize';
   import { refreshLinks, urls, validatedState } from '$/util/state.svelte';
   import { copyToClipboard } from '$/util/util';
-  import { asset, base } from '$app/paths';
-  import { Link2 } from 'lucide-svelte';
-  import CodeIcon from '~icons/material-symbols/code';
-  import ShareIcon from '~icons/material-symbols/share';
+  import { base } from '$app/paths';
+  import { Code2 as CodeIcon, Link2, Share2 as ShareIcon, Workflow } from 'lucide-svelte';
   import CopyButton from './CopyButton.svelte';
   import CopyInput from './CopyInput.svelte';
 
@@ -70,7 +68,7 @@
     <div class="flex flex-col gap-4">
       <div class="flex flex-col gap-2">
         <h2 class="flex items-center gap-2">
-          <img class="size-5" src={asset('/favicon.svg')} alt="当前图表链接" />
+          <Workflow class="size-5" aria-hidden="true" />
           当前图表链接
         </h2>
         <CopyInput

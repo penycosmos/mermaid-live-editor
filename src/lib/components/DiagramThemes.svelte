@@ -44,6 +44,8 @@
               }}>
               <svg
                 viewBox="0 0 160 80"
+                stroke-linecap="round"
+                stroke-linejoin="round"
                 class="theme-preview rounded-t-md"
                 style:background={colors.background}
                 aria-hidden="true">

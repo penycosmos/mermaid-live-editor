@@ -4,10 +4,12 @@
   import { Separator } from '$/components/ui/separator';
   import * as Tooltip from '$/components/ui/tooltip';
   import type { PanZoomState, WheelRenderMode } from '$/util/panZoom';
-  import ExpandIcon from '~icons/material-symbols/open-in-full-rounded';
-  import ArrowsToCircleIcon from '~icons/material-symbols/screenshot-frame-2';
-  import MagnifyingGlassPlusIcon from '~icons/material-symbols/zoom-in';
-  import MagnifyingGlassMinusIcon from '~icons/material-symbols/zoom-out';
+  import {
+    Maximize2 as ExpandIcon,
+    Scan as ArrowsToCircleIcon,
+    ZoomIn as MagnifyingGlassPlusIcon,
+    ZoomOut as MagnifyingGlassMinusIcon
+  } from 'lucide-svelte';
 
   let {
     /** Embed/narrow frames: keep zoom buttons visible below the `sm` breakpoint. */

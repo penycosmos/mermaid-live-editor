@@ -14,8 +14,7 @@
   import { PanZoomState } from '$/util/panZoom';
   import { resolve } from '$app/paths';
   import { onMount } from 'svelte';
-  import DarkModeIcon from '~icons/material-symbols/dark-mode-outline';
-  import LightModeIcon from '~icons/material-symbols/light-mode-outline';
+  import { Moon as DarkModeIcon, Sun as LightModeIcon } from 'lucide-svelte';
 
   let resolved = $state<ResolvedEmbed>();
   const panZoomState = new PanZoomState();

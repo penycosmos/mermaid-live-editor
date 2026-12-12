@@ -142,7 +142,7 @@
     <div class="flex min-w-0 items-center gap-3">
       <span
         class="brand-mark flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"
-        ><Workflow size={19} strokeWidth={1.8} /></span>
+        ><Workflow size={19} /></span>
       <div class="min-w-0">
         <h1 class="sr-only text-sm font-semibold tracking-tight sm:not-sr-only">
           Mermaid <span class="hidden sm:inline">离线编辑器</span>
@@ -199,8 +199,7 @@
           aria-pressed={panel === item.id}
           title={titles[item.id]}
           onclick={() => (panel = panel === item.id ? null : item.id)}>
-          <item.icon size={19} strokeWidth={1.65} /><span class="text-[10px] font-medium"
-            >{item.label}</span>
+          <item.icon size={19} /><span class="text-[10px] font-medium">{item.label}</span>
         </button>
       {/each}
       <span class="mt-auto text-[10px] text-muted-foreground [writing-mode:vertical-rl]"

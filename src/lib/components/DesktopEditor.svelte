@@ -7,6 +7,7 @@
   import monacoJsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker';
   import { onMount } from 'svelte';
   import { inputState, validatedState } from '$/util/state.svelte';
+  import './monaco-icons.css';
 
   const { onUpdate }: EditorProps = $props();
 

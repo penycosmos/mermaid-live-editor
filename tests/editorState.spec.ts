@@ -19,6 +19,11 @@ test('桌面查找按钮对齐，单行提示露出侧栏边界且不遮挡按�
 
   const actions = find.getByLabel(/^(Previous Match|Next Match|Find in Selection|Close)/);
   await expect(actions).toHaveCount(4);
+  const icons = await actions.evaluateAll((buttons) =>
+    buttons.map((button) => getComputedStyle(button, '::before').maskImage)
+  );
+  for (const icon of icons) expect(icon).toContain('data:image/svg+xml,');
+  expect(new Set(icons).size).toBe(4);
   await expect
     .poll(() =>
       actions.evaluateAll((buttons) => {

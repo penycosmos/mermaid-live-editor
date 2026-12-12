@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Toaster as Sonner, type ToasterProps as SonnerProps } from 'svelte-sonner';
   import { mode } from 'mode-watcher';
+  import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, X } from 'lucide-svelte';
 
   let restProps: SonnerProps = $props();
 </script>
@@ -17,4 +18,11 @@
       cancelButton: 'group-[.toast]:bg-muted group-[.toast]:text-muted-foreground'
     }
   }}
-  {...restProps} />
+  {...restProps}>
+  {#snippet successIcon()}<CircleCheck size={16} />{/snippet}
+  {#snippet errorIcon()}<CircleAlert size={16} />{/snippet}
+  {#snippet warningIcon()}<TriangleAlert size={16} />{/snippet}
+  {#snippet infoIcon()}<Info size={16} />{/snippet}
+  {#snippet loadingIcon()}<LoaderCircle size={16} class="motion-safe:animate-spin" />{/snippet}
+  {#snippet closeIcon()}<X size={14} />{/snippet}
+</Sonner>

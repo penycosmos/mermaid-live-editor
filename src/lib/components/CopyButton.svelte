@@ -2,8 +2,7 @@
   import { Button } from '$/components/ui/button';
   import { notify } from '$/util/notify';
   import { scale } from 'svelte/transition';
-  import CheckIcon from '~icons/material-symbols/check-rounded';
-  import CopyIcon from '~icons/material-symbols/content-copy-outline-rounded';
+  import { Check as CheckIcon, Copy as CopyIcon } from 'lucide-svelte';
 
   let {
     onclick,

@@ -3,8 +3,7 @@
   import { Toggle } from '$/components/ui/toggle';
   import * as Tooltip from '$/components/ui/tooltip';
   import { defaultState, inputState, updateCodeStore } from '$/util/state.svelte';
-  import RoughIcon from '~icons/material-symbols/draw-outline-rounded';
-  import BackgroundIcon from '~icons/material-symbols/grid-4x4-rounded';
+  import { Grid3x3, PenLine } from 'lucide-svelte';
 
   if (inputState.grid === undefined) {
     // Handle cases where old states were saved without grid option
@@ -22,7 +21,7 @@
             bind:pressed={() => inputState.rough, (rough) => updateCodeStore({ rough })}
             size="sm"
             aria-label="手绘风格">
-            <RoughIcon />
+            <PenLine />
           </Toggle>
         {/snippet}
       </Tooltip.Trigger>
@@ -38,7 +37,7 @@
             }
             size="sm"
             aria-label="背景网格">
-            <BackgroundIcon />
+            <Grid3x3 />
           </Toggle>
         {/snippet}
       </Tooltip.Trigger>

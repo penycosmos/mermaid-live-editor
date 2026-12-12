@@ -1,5 +1,4 @@
 import type { HTMLInputTypeAttribute } from 'svelte/elements';
-import 'unplugin-icons/types/svelte';
 
 export interface MarkerData {
   severity: number;

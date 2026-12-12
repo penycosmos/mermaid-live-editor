@@ -1,7 +1,5 @@
 import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
-import { FileSystemIconLoader } from 'unplugin-icons/loaders';
-import Icons from 'unplugin-icons/vite';
 import { defineConfig } from 'vite';
 import devtoolsJson from 'vite-plugin-devtools-json';
 
@@ -18,18 +16,7 @@ const alwaysFullReload = {
 };
 
 export default defineConfig({
-  plugins: [
-    tailwindcss(),
-    sveltekit(),
-    Icons({
-      compiler: 'svelte',
-      customCollections: {
-        custom: FileSystemIconLoader('./static/icons')
-      }
-    }),
-    alwaysFullReload,
-    devtoolsJson()
-  ],
+  plugins: [tailwindcss(), sveltekit(), alwaysFullReload, devtoolsJson()],
   envPrefix: 'MERMAID_',
   server: { port: 3000, host: true },
   preview: { port: 3000, host: true },
