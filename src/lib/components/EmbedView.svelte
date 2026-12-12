@@ -55,7 +55,11 @@
       });
       if (seq !== renderSeq || !container?.isConnected) return;
       if (diagram) {
-        panZoomState.updateElement(diagram.graphDiv, { pan: currentPan, zoom: currentZoom });
+        panZoomState.updateElement(diagram.graphDiv, {
+          pan: currentPan,
+          zoom: currentZoom,
+          rough: currentRough
+        });
       }
       error = undefined;
     } catch (error_) {

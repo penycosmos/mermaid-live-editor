@@ -13,7 +13,8 @@ export class PanZoomState {
   private svg?: SVGSVGElement;
   private listeners?: AbortController;
   private pendingChange = false;
-  private wheelFrame?: number;
+  private frame?: number;
+  private dragStart?: Point;
   private renderMode: WheelRenderMode = 'smooth';
   private preview?: {
     basePan: Point;
@@ -43,7 +44,10 @@ export class PanZoomState {
     this.resizeObserver = new ResizeObserver(() => this.resize());
   }
 
-  public updateElement(diagramView: SVGSVGElement, { pan, zoom }: Pick<State, 'pan' | 'zoom'>) {
+  public updateElement(
+    diagramView: SVGSVGElement,
+    { pan, zoom, rough }: Partial<Pick<State, 'pan' | 'zoom' | 'rough'>>
+  ) {
     this.destroy();
     if (!diagramView.isConnected) return;
     this.svg = diagramView;
@@ -79,16 +83,18 @@ export class PanZoomState {
           };
 
           hammer.get('pinch').set({ enable: true });
+          if (!rough) hammer.on('hammer.input', this.handleMouseDrag);
           hammer.on('panstart panmove', (event) => {
+            if (!rough && event.pointerType === 'mouse') return;
             if (event.type === 'panstart') {
-              this.cancelWheelZoom();
+              this.finishInteraction();
               resetPanned();
             }
             handlePan(event);
           });
           hammer.on('pinchstart pinchmove', (event) => {
             if (event.type === 'pinchstart') {
-              this.cancelWheelZoom();
+              this.finishInteraction();
               initialScale = instance.getZoom();
               resetPanned();
             }
@@ -132,7 +138,8 @@ export class PanZoomState {
       passive: false,
       signal
     });
-    eventTarget.addEventListener('pointerdown', this.cancelWheelZoom, { capture: true, signal });
+    eventTarget.addEventListener('pointerdown', this.finishInteraction, { capture: true, signal });
+    if (!rough) window.addEventListener('blur', this.finishInteraction, { signal });
 
     this.resizeObserver.disconnect();
     this.resizeObserver.observe(diagramView);
@@ -160,7 +167,7 @@ export class PanZoomState {
 
   public cancelPendingChanges() {
     this.clearPreview();
-    this.cancelWheelZoom();
+    this.finishInteraction();
     this.pendingChange = false;
   }
 
@@ -170,19 +177,56 @@ export class PanZoomState {
 
   public setWheelRenderMode(mode: WheelRenderMode) {
     if (mode === this.renderMode) return;
-    this.cancelWheelZoom();
+    this.finishInteraction();
     this.renderMode = mode;
   }
 
-  private cancelWheelZoom = () => {
-    if (this.wheelFrame !== undefined) cancelAnimationFrame(this.wheelFrame);
-    this.wheelFrame = undefined;
+  private finishInteraction = () => {
+    if (this.frame !== undefined) {
+      cancelAnimationFrame(this.frame);
+      if (this.dragStart) this.showPreview();
+    }
+    this.frame = undefined;
+    if (this.dragStart && this.isPanEnabled) this.pzoom?.enablePan();
+    this.dragStart = undefined;
     this.wheel = undefined;
     this.commitPreview();
   };
 
+  private handleMouseDrag = (event: HammerInput) => {
+    if (event.pointerType !== 'mouse' || !this.isPanEnabled || !this.pzoom) return;
+    if (event.isFirst) {
+      // 鼠标由预览接管，避免同一次移动又触发原生 SVG 平移。
+      this.pzoom.disablePan();
+      this.dragStart = this.pzoom.getPan();
+      return;
+    }
+    if (!this.dragStart) return;
+    if (event.isFinal) {
+      this.finishInteraction();
+      return;
+    }
+
+    // 平移整张图，避免逐帧重绘所有节点的阴影和文字。
+    const pan = { x: this.dragStart.x + event.deltaX, y: this.dragStart.y + event.deltaY };
+    this.beginPreview();
+    if (!this.preview || this.preview.committing) {
+      this.pzoom.pan(pan);
+      return;
+    }
+    this.preview.pan = pan;
+    if (this.frame === undefined) this.frame = requestAnimationFrame(this.showPreview);
+  };
+
   private handleWheel = (event: WheelEvent) => {
-    if (!this.isPanEnabled || !this.pzoom || !this.svg?.isConnected || event.buttons) return;
+    if (
+      this.dragStart ||
+      !this.isPanEnabled ||
+      !this.pzoom ||
+      !this.svg?.isConnected ||
+      event.buttons
+    )
+      return;
     // Normalize pixel, line and page deltas to the same wheel step.
     const unit = [100, 3, 1][event.deltaMode];
     const steps = -event.deltaY / unit;
@@ -202,15 +246,15 @@ export class PanZoomState {
       target
     };
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      this.cancelWheelZoom();
+      this.finishInteraction();
       this.zoomAtPointer(target, event);
-    } else if (this.wheelFrame === undefined) {
-      this.wheelFrame = requestAnimationFrame(this.animateWheel);
+    } else if (this.frame === undefined) {
+      this.frame = requestAnimationFrame(this.animateWheel);
     }
   };
 
   private animateWheel = (timestamp: number) => {
-    this.wheelFrame = undefined;
+    this.frame = undefined;
     const wheel = this.wheel;
     if (!wheel || !this.svg?.isConnected) {
       this.cancelPendingChanges();
@@ -231,20 +275,27 @@ export class PanZoomState {
         y: point.y + (preview.pan.y - point.y) * ratio
       };
       preview.zoom = zoom;
-      const scale = zoom / preview.baseZoom;
-      const x = preview.pan.x - preview.basePan.x * scale;
-      const y = preview.pan.y - preview.basePan.y * scale;
-      this.svg.style.transform = `matrix3d(${scale},0,0,0,0,${scale},0,0,0,0,1,0,${x},${y},0,1)`;
-      this.isDirty = true;
-      this.onPanZoomChange?.({ ...preview.pan }, zoom);
+      this.showPreview();
     } else if (point) {
       this.pzoom?.zoomAtPoint(zoom, point);
     }
-    if (progress < 1) this.wheelFrame = requestAnimationFrame(this.animateWheel);
+    if (progress < 1) this.frame = requestAnimationFrame(this.animateWheel);
     else {
       this.wheel = undefined;
       this.commitPreview();
     }
+  };
+
+  private showPreview = () => {
+    this.frame = undefined;
+    const preview = this.preview;
+    if (!preview || !this.svg?.isConnected) return;
+    const scale = preview.zoom / preview.baseZoom;
+    const x = preview.pan.x - preview.basePan.x * scale;
+    const y = preview.pan.y - preview.basePan.y * scale;
+    this.svg.style.transform = `matrix3d(${scale},0,0,0,0,${scale},0,0,0,0,1,0,${x},${y},0,1)`;
+    this.isDirty = true;
+    this.onPanZoomChange?.({ ...preview.pan }, preview.zoom);
   };
 
   private pointerInSvg({ clientX, clientY }: { clientX: number; clientY: number }) {
@@ -301,16 +352,13 @@ export class PanZoomState {
     const preview = this.preview;
     if (!preview || preview.committing || !this.pzoom) return;
     const pan = this.pzoom.getPan();
-    if (
-      preview.zoom === this.pzoom.getZoom() &&
-      preview.pan.x === pan.x &&
-      preview.pan.y === pan.y
-    ) {
+    const zoomChanged = preview.zoom !== this.pzoom.getZoom();
+    if (!zoomChanged && preview.pan.x === pan.x && preview.pan.y === pan.y) {
       this.clearPreview();
       return;
     }
     preview.committing = true;
-    this.pzoom.zoom(preview.zoom);
+    if (zoomChanged) this.pzoom.zoom(preview.zoom);
     this.pzoom.pan(preview.pan);
     // The preview already published this camera; clear CSS only after the native SVG commit.
     this.pendingChange = false;
@@ -332,7 +380,7 @@ export class PanZoomState {
   }
 
   public restorePanZoom(pan: Point, zoom: number) {
-    this.cancelWheelZoom();
+    this.finishInteraction();
     if (!this.pzoom) {
       console.error('PanZoomState.restorePanZoom: pzoom is not initialized');
       return;
@@ -342,7 +390,7 @@ export class PanZoomState {
   }
 
   public resize() {
-    this.cancelWheelZoom();
+    this.finishInteraction();
     if (!this.pzoom) return;
     const previous = this.pzoom.getSizes();
     this.pzoom.resize();
@@ -361,17 +409,17 @@ export class PanZoomState {
   }
 
   public zoomIn() {
-    this.cancelWheelZoom();
+    this.finishInteraction();
     this.pzoom?.zoomIn();
   }
 
   public zoomOut() {
-    this.cancelWheelZoom();
+    this.finishInteraction();
     this.pzoom?.zoomOut();
   }
 
   public reset() {
-    this.cancelWheelZoom();
+    this.finishInteraction();
     this.pzoom?.reset();
     // Zoom out a bit to avoid overlap with the toolbar
     this.pzoom?.zoom(0.875);

@@ -218,11 +218,18 @@ for (const renderMode of ['crisp', 'smooth']) {
       if (!canvas) throw new Error('Canvas is missing');
       const x = canvas.x + canvas.width / 2;
       const y = canvas.y + canvas.height / 2;
+      const viewport = page.locator('#view .svg-pan-zoom_viewport');
+      const initialTransform = await viewport.getAttribute('transform');
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x + 120, y + 80, { steps: 20 });
-      await page.mouse.up();
+      // 拖拽时整图移动，松手后才更新内部 SVG。
       await expect.poll(async () => (await storedState(page)).pan).not.toEqual(before.pan);
+      await expect(page.locator('#container > svg')).not.toHaveCSS('transform', 'none');
+      expect(await viewport.getAttribute('transform')).toBe(initialTransform);
+      await page.mouse.up();
+      await expect(page.locator('#container > svg')).toHaveCSS('transform', 'none');
+      expect(await viewport.getAttribute('transform')).not.toBe(initialTransform);
       await page.mouse.wheel(0, -120);
       await expect
         .poll(async () => (await storedState(page)).zoom ?? 0)
