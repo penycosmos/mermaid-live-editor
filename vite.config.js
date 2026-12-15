@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import devtoolsJson from 'vite-plugin-devtools-json';
 
@@ -20,8 +21,19 @@ export default defineConfig({
   envPrefix: 'MERMAID_',
   server: { port: 3000, host: true },
   preview: { port: 3000, host: true },
+  // 在 Vite 的资源管线里处理本地 Worker URL，避免预打包把 ?url 当作文件名。
+  optimizeDeps: {
+    exclude: ['elkjs/lib/elk.bundled.js'],
+    include: ['elkjs/lib/elk-api.js', 'elkjs/lib/elk.bundled']
+  },
   // Vitest otherwise resolves Svelte's server build, where $effect is a no-op.
-  resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined,
+  resolve: {
+    ...(process.env.VITEST && { conditions: ['browser'] }),
+    // Mermaid 12 默认使用在主线程模拟 Worker 的 ELK 入口。
+    alias: {
+      'elkjs/lib/elk.bundled.js': fileURLToPath(new URL('./src/lib/util/elk.ts', import.meta.url))
+    }
+  },
   test: {
     environment: 'jsdom',
     // in-source testing

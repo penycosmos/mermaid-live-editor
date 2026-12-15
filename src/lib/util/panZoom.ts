@@ -41,7 +41,7 @@ export class PanZoomState {
 
   public updateElement(
     diagramView: SVGSVGElement,
-    { pan, zoom, rough }: Partial<Pick<State, 'pan' | 'zoom' | 'rough'>>
+    { pan, zoom }: Partial<Pick<State, 'pan' | 'zoom' | 'rough'>>
   ) {
     this.destroy();
     if (!diagramView.isConnected) return;
@@ -64,10 +64,10 @@ export class PanZoomState {
           let previousY = 0;
           hammer = new Hammer(eventTarget);
           hammer.get('pinch').set({ enable: true });
-          if (!rough) hammer.on('hammer.input', this.handleMouseDrag);
+          hammer.on('hammer.input', this.handleMouseDrag);
           hammer.on('panstart panmove pinchstart pinchmove', (event) => {
             const pinch = event.type.startsWith('pinch');
-            if (!pinch && !rough && event.pointerType === 'mouse') return;
+            if (!pinch && event.pointerType === 'mouse') return;
             if (event.type.endsWith('start')) {
               this.finishInteraction();
               if (pinch) initialScale = instance.getZoom();
@@ -109,7 +109,7 @@ export class PanZoomState {
       signal
     });
     eventTarget.addEventListener('pointerdown', this.finishInteraction, { capture: true, signal });
-    if (!rough) window.addEventListener('blur', this.finishInteraction, { signal });
+    window.addEventListener('blur', this.finishInteraction, { signal });
 
     this.resizeObserver.observe(diagramView);
 

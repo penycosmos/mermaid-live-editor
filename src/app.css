@@ -99,6 +99,13 @@ body {
     -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+/* Mermaid 在 body 下创建 d + 图表 ID 的测量容器，等待后台排版时不可露出或挤动画布。 */
+body > div:is([id^='dgraph-'], [id^='dembed-graph-']) {
+  position: fixed;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 .grid-bg-light,
 .grid-bg-dark {
   background-size: 30px 30px;

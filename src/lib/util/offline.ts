@@ -13,6 +13,8 @@ export const isLocalResource = (value: string): boolean => {
 };
 
 const localValue = (value: string): boolean => {
+  // 大多数 SVG 属性都是坐标、路径和颜色。转义仍需先解码再检查。
+  if (!value.includes('(') && !value.includes('\\')) return true;
   const decoded = value.replace(
     /\\([\da-f]{1,6})\s?|\\(.)/gi,
     (_match, hex: string | undefined, character: string) =>

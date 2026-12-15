@@ -181,14 +181,39 @@ describe('viewport updates reuse content validation', () => {
     reportPreviewTime(200);
     try {
       updateCode('flowchart TD\n A --> B');
-      await vi.advanceTimersByTimeAsync(300);
+      await vi.advanceTimersByTimeAsync(60);
       updateCode('flowchart TD\n A --> C');
       expect(readStoredState().code).toBe(inputState.code);
-      await vi.advanceTimersByTimeAsync(399);
+      await vi.advanceTimersByTimeAsync(79);
       expect(render).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
       expect(render).toHaveBeenCalledOnce();
       expect(render.mock.calls[0]).toContain(inputState.code);
+    } finally {
+      reportPreviewTime(0);
+      vi.useRealTimers();
+      detach();
+    }
+  });
+
+  it('慢图可复用的编辑立即校验，接下来的重排仍合并连击', async () => {
+    const render = vi.fn(async () => 'flowchart-v2');
+    const code = 'flowchart TD\n A["新内容"]';
+    const detach = attachPreviewValidator(render, (next) => next === code);
+    await waitForValidation();
+    render.mockClear();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    reportPreviewTime(200);
+    try {
+      updateCode(code);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(render).toHaveBeenCalledOnce();
+      expect(validatedState.current.code).toBe(code);
+      updateCode(code + '\n A --> B');
+      await vi.advanceTimersByTimeAsync(79);
+      expect(render).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(render).toHaveBeenCalledTimes(2);
     } finally {
       reportPreviewTime(0);
       vi.useRealTimers();

@@ -47,6 +47,9 @@ importers:
       dayjs:
         specifier: ^1.11.23
         version: 1.11.23
+      elkjs:
+        specifier: 0.12.2
+        version: 0.12.2
       hammerjs:
         specifier: ^2.0.8
         version: 2.0.8

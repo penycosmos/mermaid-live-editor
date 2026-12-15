@@ -98,6 +98,7 @@ type PreviewValidator = (
   sourceConfig: string
 ) => Promise<string | undefined>;
 let previewValidator: PreviewValidator | undefined;
+let canReusePreview: ((code: string) => boolean) | undefined;
 let previewStartedAt: number | undefined;
 let lastPreviewMs = 0;
 
@@ -105,11 +106,18 @@ export const reportPreviewTime = (duration: number): void => {
   lastPreviewMs = duration;
 };
 
-export function attachPreviewValidator(validate: PreviewValidator) {
+export function attachPreviewValidator(
+  validate: PreviewValidator,
+  canReuse?: (code: string) => boolean
+) {
   previewValidator = validate;
+  canReusePreview = canReuse;
   validationQueue.schedule(processLatest);
   return () => {
-    if (previewValidator === validate) previewValidator = undefined;
+    if (previewValidator === validate) {
+      previewValidator = undefined;
+      canReusePreview = undefined;
+    }
   };
 }
 
@@ -239,7 +247,10 @@ const persistAndProcess = (typing: boolean): void => {
   // 小图即时刷新，慢图等输入停顿后再画。
   const activeMs = previewStartedAt === undefined ? 0 : now - previewStartedAt;
   const previewMs = Math.max(lastPreviewMs, activeMs);
-  const delay = edited && previewMs > 100 ? Math.min(500, Math.round(previewMs * 2)) : 0;
+  // 慢图合并连击即可，排版耗时不应额外放大停笔后的等待。
+  const slow = edited && previewMs > 100;
+  const reuse = slow && previewStartedAt === undefined && canReusePreview?.(snapshot.code);
+  const delay = slow && !reuse ? 80 : 0;
   if (edited) lastEdit = now;
   validationQueue.schedule(processLatest, delay);
 };

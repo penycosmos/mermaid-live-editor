@@ -10,12 +10,24 @@ import { silentlySanitizeConfig } from './sanitize';
 mermaid.registerLayoutLoaders(tidyTreeLayouts);
 const init = mermaid.registerExternalDiagrams([zenuml]);
 
+// ELK 回调不携带画布 ID。只有能唯一确定请求时才提前中止，其他情况仍在上屏前检查。
+const pending = new Map<string, () => boolean>();
+const superseded = new Error('图表已更新');
+
+export function checkLayoutRevision() {
+  if (pending.size === 1) {
+    for (const isCurrent of pending.values()) if (!isCurrent()) throw superseded;
+  }
+}
+
 export const render = async (
   config: MermaidConfig,
   code: string,
-  id: string
-): Promise<RenderResult> => {
+  id: string,
+  isCurrent: () => boolean
+): Promise<RenderResult | undefined> => {
   await init;
+  if (!isCurrent()) return;
   const renderConfig = silentlySanitizeConfig(config);
 
   // Should be able to call this multiple times without any issues.
@@ -29,7 +41,15 @@ export const render = async (
     themeCSS: `${renderConfig.themeCSS ?? ''}
       .node .label div { max-width: none !important; width: max-content !important; white-space: nowrap !important; }`
   });
-  return await mermaid.render(id, code);
+  // 显式传入容器会被 Mermaid 写入默认字体。保留原有继承关系，在 app.css 隐藏测量副本。
+  pending.set(id, isCurrent);
+  try {
+    return await mermaid.render(id, code);
+  } catch (error) {
+    if (error !== superseded) throw error;
+  } finally {
+    pending.delete(id);
+  }
 };
 
 export const detectDiagramType = (code: string, config: MermaidConfig) => {

@@ -1,4 +1,5 @@
 import type { MermaidConfig, RenderResult } from 'mermaid';
+import { flowchartLabels } from './flowchartLabel';
 import { loadIconFonts } from './iconFonts';
 import { render as renderDiagram } from './mermaid';
 import { keepDiagramLocal } from './offline';
@@ -25,6 +26,9 @@ function diagramSvg(markup: string, diagramType: string) {
       if (!(width > 0)) continue;
       label.style.setProperty('width', `${width}px`, 'important');
       label.style.setProperty('max-width', 'none', 'important');
+      // 手绘转换只复制 foreignObject，不保留外层 g 的节点 ID。
+      const id = label.closest('g.node')?.id.match(/-flowchart-([\w-]+)-\d+$/)?.[1];
+      if (id) label.parentElement?.setAttribute('data-editor-node', id);
     }
     for (const rect of svg.querySelectorAll('.node > rect.basic.label-container')) {
       if (!Number(rect.getAttribute('rx')) && !Number(rect.getAttribute('ry'))) {
@@ -43,8 +47,18 @@ export async function prepareDiagram(
   isCurrent: () => boolean
 ) {
   await loadIconFonts(code);
-  if (isCurrent()) return renderDiagram(config, code, id);
+  if (!isCurrent()) return;
+  const start = performance.now();
+  const result = await renderDiagram(config, code, id, isCurrent);
+  // 大图的序列化已经占用一帧时，先处理等待中的输入，再解析、清理和挂载 SVG。
+  if (result && performance.now() - start > 16 && isCurrent()) {
+    await yieldToInput();
+  }
+  if (isCurrent()) return result;
 }
+
+const yieldToInput = () =>
+  globalThis.scheduler?.yield?.() ?? new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 function normalizeSketchPaints(svg: SVGSVGElement) {
   const canvas = document.createElement('canvas');
@@ -112,16 +126,20 @@ function useOpenArrowheads(svg: SVGSVGElement) {
   const tipX = 1 + 5 * Math.sqrt(3);
   const arrowMarker =
     /-(?:(?:point|barb|dependency|openArrow)(?:Start|End)|arrowhead|arrowend|filled-head)(?:-margin)?(?:_|$)/;
-  const arrowheads: SVGMarkerElement[] = [];
+  const paints = new Map<SVGMarkerElement, string>();
   for (const marker of svg.querySelectorAll('marker')) {
     if (!arrowMarker.test(marker.id)) continue;
     const shape = marker.firstElementChild;
     if (!shape) continue;
     const { fill, stroke } = getComputedStyle(shape);
+    paints.set(marker, fill === 'none' ? stroke : fill);
+  }
+  // 统一读完样式再替换箭头，避免每个 marker 都触发一次样式重算。
+  for (const [marker, color] of paints) {
     const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     arrow.setAttribute('d', `M 1 1 L ${tipX} 6 L 1 11`);
     arrow.style.setProperty('fill', 'none', 'important');
-    arrow.style.setProperty('stroke', fill === 'none' ? stroke : fill, 'important');
+    arrow.style.setProperty('stroke', color, 'important');
     arrow.style.strokeWidth = '1.4';
     marker.replaceChildren(arrow);
     marker.removeAttribute('viewBox');
@@ -131,9 +149,8 @@ function useOpenArrowheads(svg: SVGSVGElement) {
     marker.setAttribute('markerHeight', '12');
     marker.setAttribute('markerUnits', 'userSpaceOnUse');
     marker.setAttribute('orient', 'auto-start-reverse');
-    arrowheads.push(marker);
   }
-  return arrowheads;
+  return [...paints.keys()];
 }
 
 export const renderAndPlaceDiagram = async (options: {
@@ -151,6 +168,7 @@ export const renderAndPlaceDiagram = async (options: {
   if (!result?.svg || !isCurrent()) return;
   const { svg, bindFunctions, diagramType } = result;
   const background = config.themeVariables?.background as string | undefined;
+  const started = performance.now();
   let graphDiv = diagramSvg(svg, diagramType);
   keepDiagramLocal(graphDiv);
   let sketchMarkup: string | undefined;
@@ -198,6 +216,10 @@ export const renderAndPlaceDiagram = async (options: {
         preserveVertices: true
       };
       renderer.svg = graphDiv;
+      if (performance.now() - started > 16) {
+        await yieldToInput();
+        if (!isCurrent()) return;
+      }
       const sketch = await renderer.sketch();
       if (!isCurrent()) return;
       if (!(sketch instanceof SVGSVGElement)) throw new Error('未生成手绘图');
@@ -216,16 +238,24 @@ export const renderAndPlaceDiagram = async (options: {
   }
   graphDiv.setAttribute('height', '100%');
   graphDiv.style.maxWidth = '100%';
+  const labels = flowchartLabels(graphDiv);
   container.replaceChildren(graphDiv);
   const arrowheads = rough ? [] : useOpenArrowheads(graphDiv);
   if (!rough) bindFunctions?.(graphDiv);
   const copy = () => {
-    if (sketchMarkup) return readSvg(sketchMarkup);
+    if (sketchMarkup) return labels.copy(readSvg(sketchMarkup));
     const original = diagramSvg(svg, diagramType);
     for (const marker of arrowheads) {
       original.getElementById(marker.id)?.replaceWith(marker.cloneNode(true));
     }
-    return original;
+    return labels.copy(original);
   };
-  return { graphDiv, copy, rough, background };
+  return {
+    background,
+    copy,
+    diagramType,
+    graphDiv,
+    prepareLabel: diagramType === 'flowchart-v2' ? labels.prepare : undefined,
+    rough
+  };
 };
