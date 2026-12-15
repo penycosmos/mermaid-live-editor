@@ -87,7 +87,7 @@ test('readonly link, exports and both embed formats retain the selected appearan
   page,
   context
 }, testInfo) => {
-  const code = `${defaultState.code}\nclass A,C opSource`;
+  const code = `${defaultState.code}\nclass A,C source\nclass D,E delivery`;
   await page.goto(`/edit#${serializeState({ ...defaultState, code })}`);
   await page.getByRole('button', { name: '图表主题', exact: true }).click();
   await choose(page, '暗色');
@@ -98,6 +98,8 @@ test('readonly link, exports and both embed formats retain the selected appearan
   const openArrowPath = await openArrow.getAttribute('d');
   const expected = await colors(page);
   expect(expected.fills[0]).toBe(expected.fills[2]);
+  expect(expected.fills[3]).toBe(expected.fills[4]);
+  expect(expected.fills[0]).not.toBe(expected.fills[3]);
   const opened = page.waitForEvent('popup');
   await page.getByRole('link', { name: '全屏查看' }).click();
   const viewer = await opened;
@@ -148,6 +150,10 @@ test('readonly link, exports and both embed formats retain the selected appearan
       expect(bytes.toString()).toContain('sibling-index()');
       expect(bytes.toString()).toContain('background: transparent !important');
       expect(bytes.toString()).toContain(`d="${openArrowPath}"`);
+      const exported = await context.newPage();
+      await exported.setContent(bytes.toString());
+      expect((await colors(exported, 'svg')).fills).toEqual(expected.fills);
+      await exported.close();
     } else {
       expect(bytes.subarray(1, 4).toString()).toBe('PNG');
       const found = await page.evaluate(
@@ -354,7 +360,11 @@ for (const [layout, htmlLabels] of [
       A[读取交易] --> B[处理交易] --> C[查询行情] --> D[写入结果]
       E[读取配置] --> F[展开消息] --> G[过滤记录]
       H[手写分类色] --> I[手写节点色] --> J[未知分类] --> K[未分类]
-      class A,E,H,I opSource
+      L[自定义类别]:::other
+      M[处理]:::process --> N[查询]:::async --> O[写入]:::sink
+      P[展开]:::flatMap --> Q[过滤]:::filter
+      class A,H,I opSource
+      class E source
       class B opProcess
       class C opAsync
       class D opSink
@@ -384,6 +394,8 @@ for (const [layout, htmlLabels] of [
         expect(new Set(actual.slice(0, 7)).size).toBe(6);
         expect(actual.slice(7, 9)).toEqual(['rgb(185, 28, 28)', 'rgb(22, 101, 52)']);
         expect(actual[9]).not.toBe(actual[10]);
+        expect(actual[11]).toBe(actual[9]);
+        expect(actual.slice(12)).toEqual([actual[1], actual[2], actual[3], actual[5], actual[6]]);
         sourceColors.push(actual[0]);
       }
       expect(new Set(sourceColors).size).toBe(2);

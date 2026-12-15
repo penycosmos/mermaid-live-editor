@@ -87,12 +87,31 @@ for (const rough of [false, true]) {
   });
 }
 
-test('手绘画布拖动时整图移动，松手后再更新 SVG 坐标', async ({ page }) => {
-  await page.goto(`/edit#${serializeState({ ...defaultState, code, rough: true })}`);
+test('手绘画布按类别着色，拖动时整图移动，松手后再更新 SVG 坐标', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'diagramThemePreferences',
+      JSON.stringify({ enabled: true, light: 'soft', dark: 'soft' })
+    );
+  });
+  const state = { ...defaultState, code: code + '\n  class A,B sink', rough: true };
+  await page.goto(`/edit#${serializeState(state)}`);
   const canvas = page.locator('#container > svg');
+  const hatches = canvas.locator('path[stroke-width="2.8"]');
+  await expect(hatches).toHaveCount(2);
+  const fills = await hatches.evaluateAll((paths) =>
+    paths.map((path) => getComputedStyle(path).stroke)
+  );
+  expect(fills[0]).toBe(fills[1]);
   const viewport = canvas.locator('.svg-pan-zoom_viewport');
   await expect(viewport).toHaveAttribute('transform', /matrix/);
-  const original = await viewport.getAttribute('transform');
+  // 初始矩阵先由缩放库写入，随后 ResizeObserver 适配画布，下一帧才提交最终坐标。
+  const original = await viewport.evaluate(async (element) => {
+    await document.fonts.ready;
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    return element.getAttribute('transform');
+  });
   await page.mouse.move(900, 480);
   await page.mouse.down();
   await page.mouse.move(980, 540, { steps: 5 });

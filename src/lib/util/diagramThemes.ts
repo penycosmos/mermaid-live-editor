@@ -69,9 +69,47 @@ const palettes = {
   }
 } as const;
 
-const operatorClasses = ['opSource', 'opProcess', 'opAsync', 'opSink', 'opFlatMap', 'opFilter'];
-const operatorSelector = operatorClasses.map((name) => `.${name}`).join(', ');
-const automaticNode = `.node:where(:not(${operatorSelector}))`;
+// 保留旧版六种算子的色序，同时支持不带 op 前缀的类名。
+const operatorClasses = [
+  ['opSource', 'source'],
+  ['opProcess', 'process'],
+  ['opAsync', 'async'],
+  ['opSink', 'sink'],
+  ['opFlatMap', 'flatMap'],
+  ['opFilter', 'filter']
+];
+const classColor = 'data-class-color';
+const automaticNode = `.node:where(:not([${classColor}]))`;
+const internalClasses = new Set(['node', 'default', 'clickable']);
+
+export function groupFlowchartColors(svg: SVGSVGElement) {
+  // 仅编辑器自动配色使用分类。读取 Mermaid 解析后的类名，兼容 class 语句和 ::: 简写。
+  if (!svg.querySelector('style')?.textContent?.includes(classColor)) return;
+  const used = new Set<number>();
+  const custom = new Map<string, SVGGElement[]>();
+  for (const node of svg.querySelectorAll<SVGGElement>('g.node')) {
+    const names = [...node.classList].filter((name) => !internalClasses.has(name));
+    if (!names.length) continue;
+    const slot = operatorClasses.findIndex((aliases) =>
+      names.some((name) => aliases.includes(name))
+    );
+    if (slot >= 0) {
+      used.add(slot);
+      node.setAttribute(classColor, String(slot));
+    } else {
+      const group = custom.get(names[0]) ?? [];
+      group.push(node);
+      custom.set(names[0], group);
+    }
+  }
+  // 自定义类按名称分配剩余颜色，避免节点顺序或布局方向影响配色。
+  let next = 0;
+  for (const name of [...custom.keys()].sort()) {
+    while (used.has(next)) next++;
+    const slot = String(next++ % operatorClasses.length);
+    for (const node of custom.get(name) ?? []) node.setAttribute(classColor, slot);
+  }
+}
 
 export const diagramColors = {
   light: { background: '#F4F6F8', text: '#202936', label: '#F8FAFC' },
@@ -174,12 +212,12 @@ export const resolveDiagramTheme = (
   }
   if (id !== 'default' && diagramType.startsWith('flowchart')) {
     const rules = operatorClasses.map(
-      (name, i) => `.node.${name} { fill: ${paletteNodeColor(id, mode, i)} !important; }`
+      (_, i) => `.node[${classColor}="${i}"] { fill: ${paletteNodeColor(id, mode, i)} !important; }`
     );
     next.themeCSS += `\n${rules.join('\n')}`;
     if (id === 'soft') {
       // 分类色也能在不支持 sibling-index() 的浏览器中应用。
-      const node = `.node:where(${operatorSelector})`;
+      const node = `.node:where([${classColor}])`;
       next.themeCSS += `\n${node} .label-container, ${node} .label-container path { fill: inherit !important; }`;
     }
   }

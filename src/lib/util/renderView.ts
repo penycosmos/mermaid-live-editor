@@ -1,4 +1,5 @@
 import type { MermaidConfig, RenderResult } from 'mermaid';
+import { groupFlowchartColors } from './diagramThemes';
 import { flowchartLabels } from './flowchartLabel';
 import { loadIconFonts } from './iconFonts';
 import { render as renderDiagram } from './mermaid';
@@ -15,6 +16,7 @@ function readSvg(markup: string) {
 function diagramSvg(markup: string, diagramType: string) {
   const svg = readSvg(markup);
   if (diagramType.startsWith('flowchart')) {
+    groupFlowchartColors(svg);
     svg.querySelector('style')?.append(`
       svg[aria-roledescription^="flowchart"] .edgeLabel,
       svg[aria-roledescription^="flowchart"] .edgeLabel :is(.labelBkg, span, p, rect) { background: transparent !important; }
