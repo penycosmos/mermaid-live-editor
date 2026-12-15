@@ -22,6 +22,7 @@ export class PanZoomState {
     baseZoom: number;
     committing: boolean;
     inverseScreen: SVGMatrix;
+    mode: WheelRenderMode;
     pan: Point;
     restore: () => void;
     zoom: number;
@@ -48,7 +49,19 @@ export class PanZoomState {
     this.svg = diagramView;
     this.listeners = new AbortController();
     const signal = this.listeners.signal;
-    const eventTarget = diagramView.parentElement ?? diagramView;
+    const container = diagramView.parentElement;
+    const eventTarget = container ?? diagramView;
+    // 保持层叠上下文和裁切边界稳定，避免每次开始缩放都触发整页布局。
+    if (container) {
+      const containerOverflow = container.style.overflow;
+      const { isolation, overflow } = diagramView.style;
+      container.style.overflow = 'hidden';
+      Object.assign(diagramView.style, { isolation: 'isolate', overflow: 'visible' });
+      signal.addEventListener('abort', () => {
+        container.style.overflow = containerOverflow;
+        Object.assign(diagramView.style, { isolation, overflow });
+      });
+    }
     const markChanged = () => {
       if (signal.aborted) return;
       this.isDirty = true;
@@ -173,7 +186,7 @@ export class PanZoomState {
 
     // 平移整张图，避免逐帧重绘所有节点的阴影和文字。
     const pan = { x: this.dragStart.x + event.deltaX, y: this.dragStart.y + event.deltaY };
-    this.beginPreview();
+    this.beginPreview('smooth');
     if (!this.preview || this.preview.committing) {
       this.pzoom.pan(pan);
       return;
@@ -251,7 +264,7 @@ export class PanZoomState {
   };
 
   private applyWheelZoom(zoom: number, pointer: Pointer) {
-    if (this.renderMode === 'smooth') this.beginPreview();
+    this.beginPreview(this.renderMode);
     const point = this.pointerInSvg(pointer);
     if (point && this.preview && !this.preview.committing) {
       const preview = this.preview;
@@ -274,7 +287,11 @@ export class PanZoomState {
     const scale = preview.zoom / preview.baseZoom;
     const x = preview.pan.x - preview.basePan.x * scale;
     const y = preview.pan.y - preview.basePan.y * scale;
-    this.svg.style.transform = `matrix3d(${scale},0,0,0,0,${scale},0,0,0,0,1,0,${x},${y},0,1)`;
+    // 二维变换让浏览器按当前倍率绘制矢量，只有流畅模式才复用合成层。
+    this.svg.style.transform =
+      preview.mode === 'crisp'
+        ? `matrix(${scale},0,0,${scale},${x},${y})`
+        : `matrix3d(${scale},0,0,0,0,${scale},0,0,0,0,1,0,${x},${y},0,1)`;
     this.isDirty = true;
     this.onPanZoomChange?.({ ...preview.pan }, preview.zoom);
   };
@@ -288,17 +305,15 @@ export class PanZoomState {
     return point.matrixTransform(inverse);
   }
 
-  private beginPreview() {
+  private beginPreview(mode: WheelRenderMode) {
     if (this.preview || !this.svg || !this.pzoom) return;
     const svg = this.svg;
-    const container = svg.parentElement;
     const matrix = svg.getScreenCTM();
-    if (!container || !matrix) return;
+    if (!svg.parentElement || !matrix) return;
     // shortcut: custom root transforms use vector updates; compose them if cached zoom is needed.
     const transform = getComputedStyle(svg).transform;
     if (transform && transform !== 'none') return;
-    const { overflow, transform: inlineTransform, transformOrigin, willChange } = svg.style;
-    const containerOverflow = container.style.overflow;
+    const { transform: inlineTransform, transformOrigin, willChange } = svg.style;
     const pan = this.pzoom.getPan();
     const zoom = this.pzoom.getZoom();
     this.preview = {
@@ -306,23 +321,20 @@ export class PanZoomState {
       baseZoom: zoom,
       committing: false,
       inverseScreen: matrix.inverse(),
+      mode,
       pan,
       restore: () => {
         Object.assign(svg.style, {
-          overflow,
           transform: inlineTransform,
           transformOrigin,
           willChange
         });
-        container.style.overflow = containerOverflow;
       },
       zoom
     };
-    container.style.overflow = 'hidden';
     Object.assign(svg.style, {
-      overflow: 'visible',
       transformOrigin: '0 0',
-      willChange: 'transform'
+      willChange: mode === 'smooth' ? 'transform' : 'auto'
     });
   }
 

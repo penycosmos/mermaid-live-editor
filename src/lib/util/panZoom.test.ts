@@ -187,11 +187,48 @@ describe('viewport notifications', () => {
     state.updateElement(svg, {});
     expect(panzoom).not.toHaveBeenCalled();
   });
+
+  it('只在画布交互期间由容器裁切，卸载后还原已有样式', () => {
+    state.destroy();
+    container.style.overflow = 'auto';
+    svg.style.overflow = 'clip';
+    state.updateElement(svg, {});
+    expect(container.style.overflow).toBe('hidden');
+    expect(svg.style.isolation).toBe('isolate');
+    expect(svg.style.overflow).toBe('visible');
+    state.destroy();
+    expect(container.style.overflow).toBe('auto');
+    expect(svg.style.isolation).toBe('');
+    expect(svg.style.overflow).toBe('clip');
+  });
 });
 
 describe('wheel zoom', () => {
   beforeEach(() => {
     state.setWheelRenderMode('crisp');
+  });
+
+  it('清晰模式在动画帧内更新矢量变换，只读一次屏幕坐标并在结束时提交', () => {
+    const readMatrix = vi.spyOn(svg, 'getScreenCTM');
+    const changed = vi.fn();
+    state.onPanZoomChange = changed;
+    wheel();
+    frame(16);
+    expect(svg.style.transform).toMatch(/^matrix\(/);
+    expect(svg.style.willChange).not.toBe('transform');
+    expect(changed).toHaveBeenCalledOnce();
+    const first = svg.style.transform;
+    wheel(-50);
+    wheel(-50);
+    frame(16);
+    expect(svg.style.transform).not.toBe(first);
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(readMatrix).toHaveBeenCalledOnce();
+    expect(instance.getZoom()).toBe(1);
+    settle();
+    expect(svg.style.transform).toBe('');
+    expect(instance.getZoom()).toBeCloseTo(1.1 ** 2, 10);
+    expect(instance.getPan()).toEqual(changed.mock.lastCall?.[0]);
   });
 
   it.each([8, 16, 100])('accumulates the same zoom with inputs %ims apart', (interval) => {
@@ -211,29 +248,34 @@ describe('wheel zoom', () => {
     wheel(-delta, mode);
     settle();
     expect(instance.getZoom()).toBeCloseTo(1.1, 10);
-    expect(instance.zoomAtPoint).toHaveBeenLastCalledWith(1.1, { x: 100, y: 100 });
+    expect(instance.getPan()).toEqual({ x: expect.closeTo(-10, 8), y: expect.closeTo(-10, 8) });
     wheel(delta, mode);
     settle();
     expect(instance.getZoom()).toBeCloseTo(1, 10);
   });
 
   it.each([60, 120])('finishes in 100ms at %iHz without a jump to the target', (hz) => {
+    const changed = vi.fn();
+    state.onPanZoomChange = changed;
     wheel();
     frame(1000 / hz);
-    expect(instance.getZoom()).toBeGreaterThan(1);
-    expect(instance.getZoom()).toBeLessThan(1.1);
+    expect(changed.mock.lastCall?.[1]).toBeGreaterThan(1);
+    expect(changed.mock.lastCall?.[1]).toBeLessThan(1.1);
     for (let i = 1; i < hz / 10 + 1; i++) frame(1000 / hz);
-    expect(instance.getZoom()).toBeCloseTo(1.1, 10);
+    expect(changed.mock.lastCall?.[1]).toBeCloseTo(1.1, 10);
     settle();
+    expect(instance.getZoom()).toBeCloseTo(1.1, 10);
   });
 
   it('reverses from the current view instead of chasing the old target', () => {
+    const changed = vi.fn();
+    state.onPanZoomChange = changed;
     wheel(-300);
     frame(20);
-    const current = instance.getZoom();
+    const current = changed.mock.lastCall?.[1];
     wheel(100);
     frame(20);
-    expect(instance.getZoom()).toBeLessThan(current);
+    expect(changed.mock.lastCall?.[1]).toBeLessThan(current);
     settle();
     expect(instance.getZoom()).toBeCloseTo(current / 1.1, 10);
   });
@@ -289,6 +331,8 @@ describe('wheel zoom', () => {
     state.onPanZoomChange = changed;
     wheel();
     frame(20);
+    expect(changed).toHaveBeenCalledOnce();
+    changed.mockClear();
     state.cancelPendingChanges();
     settle();
     expect(changed).not.toHaveBeenCalled();
@@ -298,7 +342,7 @@ describe('wheel zoom', () => {
   });
 });
 
-describe('smooth wheel rendering', () => {
+describe('wheel preview', () => {
   it('每帧绘制前收到多次滚轮输入时持续缩放，且每帧只更新一次', () => {
     const changed = vi.fn();
     state.onPanZoomChange = changed;
@@ -359,20 +403,26 @@ describe('smooth wheel rendering', () => {
     expect(svg.style.willChange).toBe('');
   });
 
-  it('hands the visible camera to the next mode without jumping to the wheel target', () => {
-    const changed = vi.fn();
-    state.onPanZoomChange = changed;
-    state.setWheelRenderMode('smooth');
-    wheel(-300);
-    frame(20);
-    const [pan, zoom] = changed.mock.lastCall ?? [];
-    state.setWheelRenderMode('crisp');
-    settle();
-    expect(instance.getZoom()).toBe(zoom);
-    expect(instance.getPan()).toEqual(pan);
-    expect(svg.style.transform).toBe('');
-    expect(state.wheelRenderMode).toBe('crisp');
-  });
+  it.each([
+    ['smooth', 'crisp'],
+    ['crisp', 'smooth']
+  ] as const)(
+    'hands the visible camera from %s to %s without jumping to the wheel target',
+    (from, to) => {
+      const changed = vi.fn();
+      state.onPanZoomChange = changed;
+      state.setWheelRenderMode(from);
+      wheel(-300);
+      frame(20);
+      const [pan, zoom] = changed.mock.lastCall ?? [];
+      state.setWheelRenderMode(to);
+      settle();
+      expect(instance.getZoom()).toBe(zoom);
+      expect(instance.getPan()).toEqual(pan);
+      expect(svg.style.transform).toBe('');
+      expect(state.wheelRenderMode).toBe(to);
+    }
+  );
 
   it.each([60, 120])('retargets and reverses from the visible camera at %iHz', (hz) => {
     const changed = vi.fn();

@@ -321,9 +321,40 @@ for (const renderMode of ['crisp', 'smooth']) {
 test.describe('high DPI wheel zoom', () => {
   test.use({ viewport: { width: 2304, height: 1296 }, deviceScaleFactor: 2 });
 
+  test('清晰模式的中间帧与同一位置、同一倍率的原生 SVG 一致', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 780 });
+    const start = new Date();
+    await page.clock.install({ time: start });
+    const code = 'flowchart LR\nA[开始] --> B[节点 A1] --> C[完成]';
+    await page.goto(`/edit#${serializeState({ ...defaultState, code, grid: false })}`);
+    const svg = page.locator('#container > svg');
+    await expect(svg).toContainText('节点 A1');
+    await page.getByRole('button', { name: '缩放显示模式' }).click();
+    await page.evaluate(() => document.fonts.ready);
+    await page.clock.pauseAt(new Date(start.getTime() + 60_000));
+    const clip = await svg.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const clientX = Math.round(box.x + box.width / 2);
+      const clientY = Math.round(box.y + box.height / 2);
+      element.dispatchEvent(
+        new WheelEvent('wheel', { bubbles: true, deltaY: -700, clientX, clientY })
+      );
+      return { x: clientX - 300, y: clientY - 150, width: 600, height: 300 };
+    });
+    await page.clock.runFor(48);
+    await expect(svg).not.toHaveCSS('transform', 'none');
+    const during = await page.screenshot({ clip });
+    // 失焦会立即提交当前画面，不会继续放大到目标倍率。
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.clock.runFor(48);
+    await expect(svg).toHaveCSS('transform', 'none');
+    expect(during.equals(await page.screenshot({ clip }))).toBe(true);
+  });
+
   for (const [route, renderMode] of [
     ['view', 'smooth'],
     ['embed', 'crisp'],
+    ['edit', 'crisp'],
     ['edit', 'smooth'],
     ['embed', 'smooth']
   ]) {
@@ -354,7 +385,12 @@ test.describe('high DPI wheel zoom', () => {
         const anchor = screen.matrixTransform(matrix.inverse());
         const samples: number[] = [];
         const observer = new MutationObserver(() => {
-          samples.push(group.getScreenCTM()?.a ?? 0);
+          const current = group.getScreenCTM();
+          if (!current) throw new Error('SVG coordinates are missing');
+          const point = anchor.matrixTransform(current);
+          const drift = Math.hypot(point.x - screen.x, point.y - screen.y);
+          group.dataset.maxDrift = String(Math.max(Number(group.dataset.maxDrift ?? 0), drift));
+          samples.push(current.a);
           group.dataset.zoomSamples = JSON.stringify(samples);
         });
         observer.observe(svg, {
@@ -389,11 +425,13 @@ test.describe('high DPI wheel zoom', () => {
         return {
           x: point.x,
           y: point.y,
+          maxDrift: Number(group.dataset.maxDrift),
           samples: JSON.parse(group.dataset.zoomSamples ?? '[]') as number[]
         };
       }, before.anchor);
       expect(after.x).toBeCloseTo(before.x, 2);
       expect(after.y).toBeCloseTo(before.y, 2);
+      expect(after.maxDrift).toBeLessThanOrEqual(0.1);
       expect(
         after.samples.filter((value) => value > before.scale && value < before.scale * 1.099)
       ).not.toHaveLength(0);

@@ -22,12 +22,14 @@ if (line < 0 || !Number.isInteger(rounds) || rounds < 1) throw new Error('请检
 function stats(values) {
   const sorted = values.toSorted((a, b) => a - b);
   const at = (p) => +sorted[Math.ceil(p * sorted.length) - 1].toFixed(2);
-  return { p50: at(0.5), p95: at(0.95), max: at(1) };
+  return { p50: at(0.5), p95: at(0.95), p99: at(0.99), max: at(1) };
 }
 
 async function trace(client, name, action) {
   await client.send('Tracing.start', {
-    categories: 'devtools.timeline,blink.user_timing,v8,disabled-by-default-v8.cpu_profiler',
+    categories: name.startsWith('wheel-')
+      ? 'devtools.timeline,blink.user_timing,disabled-by-default-devtools.timeline.frame,cc,benchmark,viz'
+      : 'devtools.timeline,blink.user_timing,v8,disabled-by-default-v8.cpu_profiler',
     transferMode: 'ReturnAsStream'
   });
   await action();
@@ -44,8 +46,8 @@ async function trace(client, name, action) {
   await writeFile(`${out}/${name}.json.gz`, gzipSync(json));
 }
 
-async function load(browser, rough) {
-  const page = await browser.newPage({ viewport });
+async function loadCanvas(browser, rough, diagram = code, deviceScaleFactor = 1) {
+  const page = await browser.newPage({ viewport, deviceScaleFactor });
   await page.addInitScript(
     (state) => {
       localStorage.setItem('codeStore', JSON.stringify(state));
@@ -54,10 +56,17 @@ async function load(browser, rough) {
         type: 'longtask'
       });
     },
-    { code, rough, grid: true, panZoom: true, mermaid: '{}', updateDiagram: true }
+    { code: diagram, rough, grid: true, panZoom: true, mermaid: '{}', updateDiagram: true }
   );
   await page.goto(new URL('/edit', url).href);
-  await page.waitForSelector('#container > svg .svg-pan-zoom_viewport');
+  await page.waitForSelector('#container > svg .svg-pan-zoom_viewport[transform]');
+  const client = await page.context().newCDPSession(page);
+  await client.send('Performance.enable');
+  return { page, client };
+}
+
+async function load(browser, rough) {
+  const { page, client } = await loadCanvas(browser, rough);
   const toggle = page.getByRole('button', { name: '代码编辑', exact: true });
   if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
   await page
@@ -65,10 +74,13 @@ async function load(browser, rough) {
     .first()
     .click({ position: { x: 170, y: 70 } });
   await page.waitForTimeout(400);
-  const client = await page.context().newCDPSession(page);
-  await client.send('Performance.enable');
   return { page, client };
 }
+
+const metrics = async (client) =>
+  Object.fromEntries(
+    (await client.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value])
+  );
 
 // 页面和 Worker 分属不同的 V8 堆，分别强制 GC 后相加。
 async function retainedHeap(browser, client) {
@@ -124,11 +136,7 @@ async function edits(browser, mode, scenario) {
     if (inflight) suffix += '0';
     suffix = resize ? suffix + key : key;
     const token = prefix + suffix;
-    const metrics = async () =>
-      Object.fromEntries(
-        (await client.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value])
-      );
-    const before = await metrics();
+    const before = await metrics(client);
     await page.evaluate(
       ({ token, inflight }) => {
         window.layouts = [];
@@ -211,7 +219,7 @@ async function edits(browser, mode, scenario) {
     }
     await page.keyboard.press(key);
     const { input, preview, start } = await page.evaluate(() => window.measured);
-    const after = await metrics();
+    const after = await metrics(client);
     const { tasks, layouts } = await page.evaluate(
       (start) => ({
         tasks: window.longTasks
@@ -349,6 +357,110 @@ async function gestures(browser, mode) {
   await page.close();
 }
 
+// 用浏览器滚轮事件启动每轮，随后每帧补齐两次输入。只统计真正改变变换的帧。
+async function wheelSample(page, client, delta) {
+  await page.evaluate(() => {
+    const canvas = document.querySelector('#container');
+    const svg = canvas.querySelector(':scope > svg');
+    const group = svg.querySelector('.svg-pan-zoom_viewport');
+    const initial = new DOMMatrix(group.getAttribute('transform'));
+    if (svg.style.transform) throw new Error('上轮缩放未提交');
+    window.wheelResult = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('未收到滚轮输入')), 5000);
+      canvas.addEventListener(
+        'wheel',
+        async ({ deltaY, clientX, clientY }) => {
+          const start = performance.now();
+          performance.mark('wheel-start');
+          const changes = [];
+          let root = false;
+          let previous;
+          const observer = new MutationObserver(() => {
+            // 清除根变换时只把相同的画面交还给内部视口。
+            if (root && !svg.style.transform) return;
+            if (svg.style.transform) root = true;
+            const current = svg.style.transform || group.getAttribute('transform');
+            if (current === previous) return;
+            if (!changes.length) performance.mark('wheel-first-dom');
+            changes.push(performance.now() - start);
+            previous = current;
+          });
+          observer.observe(svg, { attributes: true, attributeFilter: ['style'] });
+          observer.observe(group, { attributes: true, attributeFilter: ['transform'] });
+          const input = { bubbles: true, cancelable: true, deltaY, clientX, clientY };
+          for (let i = 1; i < 48; i++) {
+            if (i % 2 === 0) await new Promise(requestAnimationFrame);
+            canvas.dispatchEvent(new WheelEvent('wheel', input));
+          }
+          performance.mark('wheel-last-input');
+          await new Promise((done) => setTimeout(done, 260));
+          observer.disconnect();
+          clearTimeout(timer);
+          const final = new DOMMatrix(group.getAttribute('transform'));
+          const ratio = 1.1 ** ((-48 * deltaY) / 100);
+          if (
+            changes.length < 2 ||
+            svg.style.transform ||
+            Math.abs(final.a / initial.a - ratio) > 0.00001
+          )
+            return reject(new Error('缩放没有完成或丢失了输入'));
+          resolve({ first: changes[0], intervals: changes.slice(1).map((t, i) => t - changes[i]) });
+        },
+        { once: true }
+      );
+    });
+  });
+  const before = await metrics(client);
+  await page.mouse.wheel(0, delta);
+  const result = await page.evaluate(() => window.wheelResult);
+  const after = await metrics(client);
+  return {
+    ...result,
+    changes: result.intervals.length + 1,
+    layouts: after.LayoutCount - before.LayoutCount,
+    layoutMs: (after.LayoutDuration - before.LayoutDuration) * 1000,
+    mainMs: (after.TaskDuration - before.TaskDuration) * 1000
+  };
+}
+
+async function wheelZoom(browser) {
+  const diagrams = {
+    large: code,
+    small: 'flowchart LR\nA[第一步] --> B[第二步] --> C[完成]',
+    shadow: code.replace('"dropShadow":"none",', ''),
+    rough: code
+  };
+  if (diagrams.shadow === code) throw new Error('未找到样例中的阴影配置');
+  for (const [kind, diagram] of Object.entries(diagrams)) {
+    for (const dpr of [2, 1]) {
+      for (const mode of ['crisp', 'smooth']) {
+        const name = `wheel-${kind}-${dpr}x-${mode}`;
+        const { page, client } = await loadCanvas(browser, kind === 'rough', diagram, dpr);
+        const button = page.getByRole('button', { name: '缩放显示模式' });
+        if (mode === 'crisp') await button.click();
+        if ((await button.innerText()) !== (mode === 'crisp' ? '清晰优先' : '流畅优先'))
+          throw new Error('缩放模式错误');
+        await page.locator('#container').hover();
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(400);
+        const sample = (i) => wheelSample(page, client, (i % 2 ? 8 : -8) * dpr);
+        const samples = [];
+        for (let i = 0; i < warmup + rounds; i++) {
+          const result = await sample(i);
+          if (i >= warmup) samples.push(result);
+        }
+        const summary = Object.fromEntries(
+          Object.keys(samples[0]).map((k) => [k, stats(samples.flatMap((s) => s[k]))])
+        );
+        console.log(name, summary);
+        await writeFile(`${out}/${name}.json`, JSON.stringify({ summary, samples }, null, 2));
+        await trace(client, name, () => sample(warmup + rounds));
+        await page.close();
+      }
+    }
+  }
+}
+
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch();
 try {
@@ -361,8 +473,12 @@ try {
     arch: process.arch
   };
   await writeFile(`${out}/environment.json`, JSON.stringify(meta, null, 2));
-  for (const mode of ['normal', 'rough']) {
-    for (const scenario of scenarios) {
+  for (const scenario of scenarios) {
+    if (scenario === 'wheel') {
+      await wheelZoom(browser);
+      continue;
+    }
+    for (const mode of ['normal', 'rough']) {
       if (scenario === 'gestures') await gestures(browser, mode);
       else await edits(browser, mode, scenario);
     }
