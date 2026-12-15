@@ -40,15 +40,14 @@ const VIEWPORT_KEY = 'diagramViewport';
 const RELOAD_KEY = 'diagramReload';
 type Viewport = Pick<State, 'pan' | 'zoom' | 'renderCount'>;
 type StoredDocument = State & { viewportId?: string };
+const viewportOf = ({ pan, zoom, renderCount }: Viewport): Viewport => ({ pan, zoom, renderCount });
 
 export function readStoredDiagram(): State {
   const { viewportId, ...document } = readJSON<StoredDocument>(CODE_STORE_KEY, { ...defaultState });
   const viewport = readJSON<Viewport & { id?: string }>(VIEWPORT_KEY, {});
-  if (viewportId && viewport.id === viewportId) {
-    const { pan, zoom, renderCount } = viewport;
-    return { ...document, pan, zoom, renderCount };
-  }
-  return document;
+  return viewportId && viewport.id === viewportId
+    ? { ...document, ...viewportOf(viewport) }
+    : document;
 }
 
 let viewportId: string | undefined;
@@ -114,23 +113,33 @@ export function attachPreviewValidator(validate: PreviewValidator) {
   };
 }
 
-const validateContent = async (state: Pick<State, 'code' | 'mermaid'>) => {
+function parseConfig(text: string): MermaidConfig {
+  const config: unknown = JSON.parse(text);
+  if (!config || typeof config !== 'object' || Array.isArray(config))
+    throw new Error('渲染配置必须是 JSON 对象');
+  return config as MermaidConfig;
+}
+
+function currentConfig() {
+  try {
+    return parseConfig(input.mermaid);
+  } catch {
+    // Leave incomplete edits untouched; validation reports the error.
+    return undefined;
+  }
+}
+
+const validateContent = async (code: string, mermaid: string) => {
   const processed: ContentValidation = { error: undefined, errorMarkers: [] };
   try {
-    const config: unknown = JSON.parse(state.mermaid);
-    if (!config || typeof config !== 'object' || Array.isArray(config))
-      throw new Error('渲染配置必须是 JSON 对象');
-    if (previewValidator) {
-      const settings = config as MermaidConfig;
-      const type = detectDiagramType(state.code, settings);
-      processed.diagramType = await previewValidator(
-        state.code,
-        managedConfig(settings, type),
-        state.mermaid
-      );
-    } else {
-      processed.diagramType = (await parse(state.code)).diagramType;
-    }
+    const config = parseConfig(mermaid);
+    processed.diagramType = previewValidator
+      ? await previewValidator(
+          code,
+          managedConfig(config, detectDiagramType(code, config)),
+          mermaid
+        )
+      : (await parse(code)).diagramType;
   } catch (error) {
     processed.error = error as Error;
     console.error(error);
@@ -141,23 +150,18 @@ const validateContent = async (state: Pick<State, 'code' | 'mermaid'>) => {
         const location = (error.hash as ErrorHash | null)?.loc;
         const reported =
           location?.first_line ?? Number(/error on line (\d+)/i.exec(errorString)?.[1] ?? 1);
-        const realLineNumber = findMostRelevantLineNumber(errorLineText, state.code, reported);
-        const { first_line, last_line, first_column, last_column } = location ?? {
-          first_line: reported,
-          last_line: reported,
-          first_column: 0,
-          last_column: 0
-        };
-
+        const realLineNumber = findMostRelevantLineNumber(errorLineText, code, reported);
+        const firstColumn = location?.first_column ?? 0;
+        const lastColumn = location?.last_column ?? 0;
         errorString = replaceLineNumberInErrorMessage(errorString, realLineNumber);
 
         processed.error = new Error(errorString);
         const marker: MarkerData = {
-          endColumn: last_column + (first_column === last_column ? 0 : 5),
-          endLineNumber: last_line + (realLineNumber - first_line),
+          endColumn: lastColumn + (firstColumn === lastColumn ? 0 : 5),
+          endLineNumber: realLineNumber + ((location?.last_line ?? reported) - reported),
           message: errorString || 'Syntax error',
           severity: 8, // Error
-          startColumn: first_column,
+          startColumn: firstColumn,
           startLineNumber: realLineNumber
         };
         processed.errorMarkers = [marker];
@@ -178,7 +182,7 @@ const processLatest = async () => {
   const { code, mermaid } = latest;
   if (lastValidation?.code !== code || lastValidation.mermaid !== mermaid) {
     previewStartedAt = previewValidator ? performance.now() : undefined;
-    const result = await validateContent({ code, mermaid }).finally(() => {
+    const result = await validateContent(code, mermaid).finally(() => {
       previewStartedAt = undefined;
     });
     if (!result.diagramType && !result.error) return;
@@ -215,8 +219,7 @@ export async function snapshotForSave(): Promise<State> {
 
 const saveViewport = () => {
   if (!viewportId || readJSON<{ id?: string }>(VIEWPORT_KEY, {}).id !== viewportId) return;
-  const { pan, zoom, renderCount } = snapshot;
-  writeJSON(VIEWPORT_KEY, { id: viewportId, pan, zoom, renderCount });
+  writeJSON(VIEWPORT_KEY, { id: viewportId, ...viewportOf(snapshot) });
 };
 
 const saveZoom = debounce(saveViewport, 100, { maxWait: 500 });
@@ -228,12 +231,7 @@ const persistAndProcess = (typing: boolean): void => {
   viewportId = uuid();
   // 完整存档自带恢复位置。版本号防止另一标签页的旧位置套到新图上。
   writeJSON(CODE_STORE_KEY, { ...snapshot, viewportId });
-  writeJSON(VIEWPORT_KEY, {
-    id: viewportId,
-    pan: snapshot.pan,
-    zoom: snapshot.zoom,
-    renderCount: snapshot.renderCount
-  });
+  writeJSON(VIEWPORT_KEY, { id: viewportId, ...viewportOf(snapshot) });
   latest = validatedStateOf(snapshot);
   const now = performance.now();
   const edited =
@@ -305,8 +303,7 @@ export const loadState = (data: string): void => {
 let renderCount = 0;
 const applyPartial = (state: State, newState: Partial<State>): void => {
   if (newState.code !== undefined) codeRevision++;
-  renderCount++;
-  Object.assign(state, newState, { renderCount });
+  Object.assign(state, newState, { renderCount: ++renderCount });
 };
 
 export const updateCodeStore = (newState: Partial<State>, deferViewport = false): void => {
@@ -314,12 +311,7 @@ export const updateCodeStore = (newState: Partial<State>, deferViewport = false)
   if (viewportId && keys.length && keys.every((key) => key === 'pan' || key === 'zoom')) {
     untrack(() => {
       applyPartial(input, newState);
-      const viewport = {
-        pan: $state.snapshot(input.pan),
-        zoom: input.zoom,
-        renderCount: input.renderCount
-      };
-      snapshot = { ...snapshot, ...viewport };
+      snapshot = { ...snapshot, ...$state.snapshot(viewportOf(input)) };
       if (deferViewport) saveZoom();
       else {
         saveZoom.cancel();
@@ -353,6 +345,12 @@ export const updateCode = (
   }, !updateDiagram);
 };
 
+// 打开文件、粘贴和选择模板都先备份原图，并让新图适应画布。
+export const replaceCode = (code: string) => {
+  addAutoEntry();
+  updateCode(code, { resetPanZoom: true, updateDiagram: true });
+};
+
 export const updateConfig = (config: string): void => {
   update((state) => applyPartial(state, { mermaid: config }), true);
 };
@@ -384,13 +382,8 @@ function managedConfig(config: MermaidConfig, diagramType: string | undefined): 
 const syncManagedTheme = (diagramType: string | undefined): void => {
   if (!diagramType || !manageAppearance) return;
   untrack(() => {
-    let config: MermaidConfig;
-    try {
-      config = JSON.parse(input.mermaid) as MermaidConfig;
-    } catch {
-      return;
-    }
-    if (!config || typeof config !== 'object' || Array.isArray(config)) return;
+    const config = currentConfig();
+    if (!config) return;
     const next = managedConfig(config, diagramType);
     if (config !== next && JSON.stringify(config) !== JSON.stringify(next))
       update((state) => {
@@ -407,23 +400,9 @@ export const toggleDarkTheme = (dark: boolean, manage = true): void => {
 
 export const selectDiagramTheme = (mode: DiagramMode, id: DiagramThemeId): void => {
   const prefs = themePreferences.current;
-  if (!prefs.enabled) addAutoEntry($state.snapshot(input));
+  if (!prefs.enabled) addAutoEntry();
   themePreferenceStore.value = { ...prefs, enabled: true, [mode]: id };
   toggleDarkTheme(mode === 'dark');
-};
-
-const isOnlyDefaultTheme = (config: string): boolean => {
-  try {
-    const parsed: unknown = JSON.parse(config);
-    return (
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      Object.keys(parsed).length === 1 &&
-      (parsed as MermaidConfig).theme === 'default'
-    );
-  } catch {
-    return false;
-  }
 };
 
 // One-time migration (registered in migrations.svelte.ts): before mermaid 12
@@ -432,9 +411,8 @@ const isOnlyDefaultTheme = (config: string): boolean => {
 // config is the user's and is left alone. Goes through updateConfig because
 // the input state was already read from localStorage when this runs.
 export const clearDefaultThemeConfig = (): void => {
-  if (isOnlyDefaultTheme(inputState.mermaid)) {
-    updateConfig(formatJSON({}));
-  }
+  const config = currentConfig();
+  if (config?.theme === 'default' && Object.keys(config).length === 1) updateConfig(formatJSON({}));
 };
 
 // Replaces the whole input state (e.g. when restoring a history entry),
@@ -474,14 +452,10 @@ export const initURLSubscription = (): void => {
       saveZoom.flush();
       if (viewportId) sessionStorage.setItem(RELOAD_KEY, `${viewportId} ${location.href}`);
     });
-    let timer: ReturnType<typeof setTimeout>;
-    updateHash = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        refreshLinks();
-        history.replaceState(history.state, '', `#${linkHash}`);
-      }, 250);
-    };
+    updateHash = debounce(() => {
+      refreshLinks();
+      history.replaceState(history.state, '', `#${linkHash}`);
+    }, 250);
   }
   updateHash();
 };

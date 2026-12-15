@@ -1,22 +1,23 @@
 <script lang="ts">
   import type { State } from '$lib/types';
-  import { notify, prompt } from '$lib/util/notify';
+  import { notify } from '$lib/util/notify';
   import { serializeState } from '$lib/util/serde';
-  import { inputState, replaceInputState, snapshotForSave } from '$lib/util/state.svelte';
+  import { downloadFile } from '$lib/util/util';
+  import { replaceInputState, snapshotForSave } from '$lib/util/state.svelte';
 
   import dayjs from 'dayjs';
   import dayjsRelativeTime from 'dayjs/plugin/relativeTime';
   import 'dayjs/locale/zh-cn';
   import {
-    Bookmark as BookmarkIcon,
-    Trash2 as TrashAltIcon,
-    Download as DownloadIcon,
-    Pencil as EditIcon,
-    Save as SaveIcon,
-    RotateCcw as UndoIcon,
-    Upload as UploadIcon,
-    History as HistoryIcon,
-    ExternalLink as OpenInNewIcon
+    Bookmark,
+    Trash2,
+    Download,
+    Pencil,
+    Save,
+    RotateCcw,
+    Upload,
+    History,
+    ExternalLink
   } from 'lucide-svelte';
   import { Button } from '../ui/button';
   import { Separator } from '../ui/separator';
@@ -34,14 +35,17 @@
   dayjs.extend(dayjsRelativeTime);
   dayjs.locale('zh-cn');
 
+  const tabs = [
+    { id: 'manual', label: '收藏', icon: Bookmark },
+    { id: 'auto', label: '时间线', icon: History }
+  ] as const;
+
   // Inline rename state for a single entry.
   let editingId: string | null = $state(null);
   let editValue = $state('');
 
-  const commit重命名 = () => {
-    if (editingId !== null && editValue.trim()) {
-      renameEntry(editingId, editValue);
-    }
+  const commitRename = () => {
+    if (editingId !== null) renameEntry(editingId, editValue);
     editingId = null;
   };
 
@@ -51,51 +55,35 @@
       : '暂无收藏。\n点击保存按钮，收藏当前图表。'
   );
 
-  const downloadHistory = () => {
-    const data = historyState.entries;
-    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `mermaid-history-${dayjs().format('YYYY-MM-DD-HHmmss')}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const downloadHistory = () =>
+    downloadFile(
+      `mermaid-history-${dayjs().format('YYYY-MM-DD-HHmmss')}.json`,
+      new Blob([JSON.stringify(historyState.entries)], { type: 'application/json' })
+    );
 
-  const uploadHistory = () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'application/json';
-    input.addEventListener('change', async ({ target }: Event) => {
-      const file = (target as HTMLInputElement)?.files?.[0];
-      if (!file) {
-        return;
-      }
-      try {
-        const data: unknown = JSON.parse(await file.text());
-        const { restored, invalid, duplicates } = restoreEntries(data);
-        notify(`已恢复 ${restored} 条，重复 ${duplicates} 条，无效 ${invalid} 条`);
-      } catch {
-        notify('无法读取历史备份，请选择有效的 JSON 文件');
-      }
-    });
-    input.click();
+  let backupInput: HTMLInputElement;
+  const uploadHistory = async () => {
+    const file = backupInput.files?.[0];
+    if (!file) return;
+    backupInput.value = '';
+    try {
+      const { restored, invalid, duplicates } = restoreEntries(JSON.parse(await file.text()));
+      notify(`已恢复 ${restored} 条，重复 ${duplicates} 条，无效 ${invalid} 条`);
+    } catch {
+      notify('无法读取历史备份，请选择有效的 JSON 文件');
+    }
   };
 
   const saveHistory = async () => {
-    if (!addManualEntry(await snapshotForSave())) {
-      notify('当前图表已收藏');
-    }
+    if (!addManualEntry(await snapshotForSave())) notify('当前图表已收藏');
   };
 
   const clearAll = () => {
-    if (prompt('确定清空当前列表？')) {
-      clearActive();
-    }
+    if (confirm('确定清空当前列表？')) clearActive();
   };
 
   const restoreHistoryItem = (state: State): void => {
-    addAutoEntry($state.snapshot(inputState));
+    addAutoEntry();
     replaceInputState({ ...state, updateDiagram: true });
   };
 
@@ -109,132 +97,107 @@
   );
 </script>
 
+{#snippet action(title: string, Icon: typeof Save, onclick: () => void, id?: string)}
+  <Button
+    {title}
+    {id}
+    {onclick}
+    size="icon"
+    variant="ghost"
+    class={Icon === Trash2 ? 'hover:text-destructive' : undefined}>
+    <Icon />
+  </Button>
+{/snippet}
+
 <div class="flex h-full min-h-0 flex-col [&_.history-actions_svg]:size-4">
   <div role="tablist" aria-label="历史分类" class="flex shrink-0 gap-1 border-b px-3 py-2">
-    <button
-      role="tab"
-      aria-selected={historyState.mode === 'manual'}
-      class="editor-tab rounded-md px-3 py-1.5 text-xs"
-      class:active={historyState.mode === 'manual'}
-      onclick={() => setMode('manual')}><BookmarkIcon class="mr-1 inline size-3.5" />收藏</button>
-    <button
-      role="tab"
-      aria-selected={historyState.mode === 'auto'}
-      class="editor-tab rounded-md px-3 py-1.5 text-xs"
-      class:active={historyState.mode === 'auto'}
-      onclick={() => setMode('auto')}><HistoryIcon class="mr-1 inline size-3.5" />时间线</button>
+    {#each tabs as { id, label, icon: Icon } (id)}
+      <button
+        role="tab"
+        aria-selected={historyState.mode === id}
+        class="editor-tab rounded-md px-3 py-1.5 text-xs"
+        class:active={historyState.mode === id}
+        onclick={() => setMode(id)}>
+        <Icon class="mr-1 inline size-3.5" />{label}
+      </button>
+    {/each}
   </div>
   <div class="shrink-0 border-b px-3 py-2">
     <div class="history-actions flex items-center gap-2">
-      <Button
-        size="icon"
-        variant="ghost"
-        id="uploadHistory"
-        onclick={uploadHistory}
-        title="导入历史备份"><UploadIcon /></Button>
-      {#if historyState.entries.length > 0}
-        <Button
-          id="downloadHistory"
-          size="icon"
-          variant="ghost"
-          onclick={downloadHistory}
-          title="导出历史备份"><DownloadIcon /></Button>
+      <input
+        hidden
+        type="file"
+        accept="application/json"
+        bind:this={backupInput}
+        onchange={uploadHistory} />
+      {@render action('导入历史备份', Upload, () => backupInput.click(), 'uploadHistory')}
+      {#if historyState.entries.length}
+        {@render action('导出历史备份', Download, downloadHistory, 'downloadHistory')}
       {/if}
       <Separator orientation="vertical" />
-      <Button
-        id="saveHistory"
-        size="icon"
-        variant="ghost"
-        onclick={saveHistory}
-        title="收藏当前图表"><SaveIcon /></Button>
-
-      <Button
-        id="clearHistory"
-        size="icon"
-        variant="ghost"
-        class="hover:text-destructive"
-        onclick={clearAll}
-        title="清空当前列表"><TrashAltIcon /></Button>
+      {@render action('收藏当前图表', Save, saveHistory, 'saveHistory')}
+      {@render action('清空当前列表', Trash2, clearAll, 'clearHistory')}
     </div>
   </div>
   <ul class="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4" id="historyList">
-    {#if entriesWithUrl.length > 0}
-      {#each entriesWithUrl as { id, state, time, name, openUrl } (id)}
-        <li class="flex flex-col gap-2">
-          <div class="flex items-center justify-between">
-            <div class="flex min-w-0 flex-1 flex-col">
-              <div class="flex min-w-0 items-center gap-1 overflow-hidden">
-                {#if editingId === id}
-                  <input
-                    class="min-w-0 flex-1 rounded border px-1 text-sm"
-                    bind:value={editValue}
-                    aria-label="重命名记录"
-                    onkeydown={(event) => {
-                      if (event.key === 'Enter') {
-                        commit重命名();
-                      } else if (event.key === 'Escape') {
-                        editingId = null;
-                      }
-                    }}
-                    onblur={commit重命名} />
-                {:else}
-                  <span class="min-w-0 truncate" title={name}>{name}</span>
+    {#each entriesWithUrl as { id, state, time, name, openUrl } (id)}
+      <li class="flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <div class="flex min-w-0 flex-1 flex-col">
+            <div class="flex min-w-0 items-center gap-1 overflow-hidden">
+              {#if editingId === id}
+                <input
+                  class="min-w-0 flex-1 rounded border px-1 text-sm"
+                  bind:value={editValue}
+                  aria-label="重命名记录"
+                  onkeydown={(event) => {
+                    if (event.key === 'Enter') commitRename();
+                    else if (event.key === 'Escape') editingId = null;
+                  }}
+                  onblur={commitRename} />
+              {:else}
+                <span class="min-w-0 truncate" title={name}>{name}</span>
 
-                  <button
-                    type="button"
-                    class="shrink-0 opacity-50 hover:opacity-100"
-                    title="重命名"
-                    onclick={() => {
-                      editingId = id;
-                      editValue = name ?? '';
-                    }}>
-                    <EditIcon class="size-3.5" />
-                  </button>
-                {/if}
-              </div>
-              <span class="text-xs whitespace-nowrap text-primary-foreground/30">
-                {new Date(time).toLocaleString()}
-              </span>
+                <button
+                  type="button"
+                  class="shrink-0 opacity-50 hover:opacity-100"
+                  title="重命名"
+                  onclick={() => {
+                    editingId = id;
+                    editValue = name ?? '';
+                  }}>
+                  <Pencil class="size-3.5" />
+                </button>
+              {/if}
             </div>
-
-            <div class="history-actions flex items-center gap-2">
-              <span class="text-sm whitespace-nowrap text-primary-foreground/50">
-                {dayjs(time).fromNow()}
-              </span>
-              <Button
-                href={openUrl}
-                target="_blank"
-                rel="noopener"
-                size="icon"
-                variant="ghost"
-                title="在新标签页打开">
-                <OpenInNewIcon />
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                title="恢复此版本"
-                onclick={() => restoreHistoryItem(state)}>
-                <UndoIcon />
-              </Button>
-
-              <Button
-                size="icon"
-                variant="ghost"
-                class="hover:text-destructive"
-                title="删除此版本"
-                onclick={() => removeEntry(id)}>
-                <TrashAltIcon />
-              </Button>
-            </div>
+            <span class="text-xs whitespace-nowrap text-primary-foreground/30">
+              {new Date(time).toLocaleString()}
+            </span>
           </div>
-          <Separator />
-        </li>
-      {/each}
+
+          <div class="history-actions flex items-center gap-2">
+            <span class="text-sm whitespace-nowrap text-primary-foreground/50">
+              {dayjs(time).fromNow()}
+            </span>
+            <Button
+              href={openUrl}
+              target="_blank"
+              rel="noopener"
+              size="icon"
+              variant="ghost"
+              title="在新标签页打开">
+              <ExternalLink />
+            </Button>
+            {@render action('恢复此版本', RotateCcw, () => restoreHistoryItem(state))}
+            {@render action('删除此版本', Trash2, () => removeEntry(id))}
+          </div>
+        </div>
+        <Separator />
+      </li>
     {:else}
       <li class="px-2 py-8 text-center text-xs leading-6 whitespace-pre-line text-muted-foreground">
         {emptyMessage}
       </li>
-    {/if}
+    {/each}
   </ul>
 </div>

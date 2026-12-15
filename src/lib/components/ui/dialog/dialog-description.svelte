@@ -1,15 +1,10 @@
 <script lang="ts">
-  import { Dialog as DialogPrimitive } from 'bits-ui';
-  import { cn } from '$lib/utils.js';
+  import { Dialog } from 'bits-ui';
+  import type { Snippet } from 'svelte';
 
-  let {
-    ref = $bindable(null),
-    class: className,
-    ...restProps
-  }: DialogPrimitive.DescriptionProps = $props();
+  let { children }: { children: Snippet } = $props();
 </script>
 
-<DialogPrimitive.Description
-  bind:ref
-  class={cn('text-sm text-muted-foreground', className)}
-  {...restProps} />
+<Dialog.Description class="text-sm text-muted-foreground">
+  {@render children()}
+</Dialog.Description>

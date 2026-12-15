@@ -4,34 +4,26 @@
   import { scale } from 'svelte/transition';
   import { Check as CheckIcon, Copy as CopyIcon } from 'lucide-svelte';
 
-  let {
-    onclick,
-    label = '复制'
-  }: { onclick: (event?: Event) => Promise<unknown>; label?: string } = $props();
+  let { onclick, label = '复制' }: { onclick: () => Promise<void>; label?: string } = $props();
 
   let showCheckIcon = $state(false);
 </script>
 
 <Button
-  onclick={async (event) => {
+  onclick={async () => {
     try {
       showCheckIcon = true;
-      setTimeout(() => {
-        showCheckIcon = false;
-      }, 1000);
-      await onclick(event);
+      setTimeout(() => (showCheckIcon = false), 1000);
+      await onclick();
     } catch {
       notify('复制失败');
     }
   }}>
   <div class="grid">
     {#key showCheckIcon}
+      {@const Icon = showCheckIcon ? CheckIcon : CopyIcon}
       <span transition:scale class="col-start-1 row-start-1">
-        {#if showCheckIcon}
-          <CheckIcon />
-        {:else}
-          <CopyIcon />
-        {/if}
+        <Icon />
       </span>
     {/key}
   </div>

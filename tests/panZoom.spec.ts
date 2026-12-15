@@ -477,3 +477,28 @@ for (const renderMode of ['crisp', 'smooth']) {
     await expect.poll(async () => (await storedState(page)).zoom).toBeCloseTo(0.875 * 1.1, 6);
   });
 }
+
+test('触屏单指拖拽与双指缩放可连续操作', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/edit');
+  await expect(page.locator('.svg-pan-zoom_viewport')).toBeVisible();
+  const before = await storedState(page);
+  const session = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...xs: number[]) =>
+    session.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: xs.map((x, id) => ({ id, x, y: 320 }))
+    });
+  await touch('touchStart', 120);
+  await touch('touchMove', 145);
+  await touch('touchMove', 180);
+  await touch('touchEnd');
+  await expect
+    .poll(async () => (await storedState(page)).pan?.x)
+    .toBeCloseTo((before.pan?.x ?? 0) + 60);
+  await touch('touchStart', 150, 250);
+  await touch('touchMove', 130, 270);
+  await touch('touchMove', 100, 300);
+  await touch('touchEnd');
+  await expect.poll(async () => (await storedState(page)).zoom).toBeCloseTo((before.zoom ?? 0) * 2);
+});

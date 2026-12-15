@@ -29,14 +29,9 @@
     }
   });
 
-  export type ButtonVariant = VariantProps<typeof buttonVariants>['variant'];
-  export type ButtonSize = VariantProps<typeof buttonVariants>['size'];
-
-  export type ButtonProps = WithElementRef<HTMLButtonAttributes> &
-    WithElementRef<HTMLAnchorAttributes> & {
-      variant?: ButtonVariant;
-      size?: ButtonSize;
-    };
+  type ButtonProps = WithElementRef<HTMLButtonAttributes> &
+    WithElementRef<HTMLAnchorAttributes> &
+    VariantProps<typeof buttonVariants>;
 </script>
 
 <script lang="ts">
@@ -50,18 +45,15 @@
     children,
     ...restProps
   }: ButtonProps = $props();
+  const classes = $derived(cn(buttonVariants({ variant, size }), className));
 </script>
 
 {#if href}
-  <a bind:this={ref} class={cn(buttonVariants({ variant, size }), className)} {href} {...restProps}>
+  <a bind:this={ref} class={classes} {href} {...restProps}>
     {@render children?.()}
   </a>
 {:else}
-  <button
-    bind:this={ref}
-    class={cn(buttonVariants({ variant, size }), className)}
-    {type}
-    {...restProps}>
+  <button bind:this={ref} class={classes} {type} {...restProps}>
     {@render children?.()}
   </button>
 {/if}

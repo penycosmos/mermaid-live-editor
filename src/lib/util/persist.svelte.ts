@@ -10,14 +10,10 @@
 const hasStorage = (): boolean => typeof window !== 'undefined' && !!window.localStorage;
 
 export const readJSON = <T>(key: string, fallback: T): T => {
-  if (!hasStorage()) {
-    return fallback;
-  }
   try {
+    if (!hasStorage()) return fallback;
     const raw = window.localStorage.getItem(key);
-    if (raw === null) {
-      return fallback;
-    }
+    if (raw === null) return fallback;
     // A stored literal "null" means the value is absent: the pre-runes
     // persistence layer never wrote null and treated it as missing.
     return (JSON.parse(raw) as T) ?? fallback;
@@ -27,9 +23,7 @@ export const readJSON = <T>(key: string, fallback: T): T => {
 };
 
 export const writeJSON = (key: string, value: unknown): void => {
-  if (hasStorage()) {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  }
+  if (hasStorage()) window.localStorage.setItem(key, JSON.stringify(value));
 };
 
 export interface Persisted<T> {

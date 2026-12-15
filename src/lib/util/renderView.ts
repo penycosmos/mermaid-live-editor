@@ -136,15 +136,7 @@ function useOpenArrowheads(svg: SVGSVGElement) {
   return arrowheads;
 }
 
-export const renderAndPlaceDiagram = async ({
-  code,
-  config,
-  container,
-  rough,
-  viewId,
-  prepared,
-  isCurrent
-}: {
+export const renderAndPlaceDiagram = async (options: {
   code: string;
   config: MermaidConfig;
   container: HTMLDivElement;
@@ -153,6 +145,7 @@ export const renderAndPlaceDiagram = async ({
   prepared?: RenderResult;
   isCurrent: () => boolean;
 }) => {
+  const { code, config, container, rough, viewId, prepared, isCurrent } = options;
   if (!isCurrent()) return;
   const result = prepared ?? (await prepareDiagram(code, config, viewId, isCurrent));
   if (!result?.svg || !isCurrent()) return;
@@ -160,7 +153,7 @@ export const renderAndPlaceDiagram = async ({
   const background = config.themeVariables?.background as string | undefined;
   let graphDiv = diagramSvg(svg, diagramType);
   keepDiagramLocal(graphDiv);
-  let copy = () => diagramSvg(svg, diagramType);
+  let sketchMarkup: string | undefined;
 
   if (rough) {
     const { Svg2Roughjs } = await import('svg2roughjs');
@@ -216,8 +209,7 @@ export const renderAndPlaceDiagram = async ({
       sketch.setAttribute('width', '100%');
       graphDiv = sketch;
       // 手绘路径含随机值，导出沿用这次生成的笔迹。
-      const markup = sketch.outerHTML;
-      copy = () => readSvg(markup);
+      sketchMarkup = sketch.outerHTML;
     } finally {
       staging.remove();
     }
@@ -225,21 +217,15 @@ export const renderAndPlaceDiagram = async ({
   graphDiv.setAttribute('height', '100%');
   graphDiv.style.maxWidth = '100%';
   container.replaceChildren(graphDiv);
-  if (!rough) {
-    const arrowheads = useOpenArrowheads(graphDiv);
-    copy = () => {
-      const original = diagramSvg(svg, diagramType);
-      for (const marker of arrowheads) {
-        original.getElementById(marker.id)?.replaceWith(marker.cloneNode(true));
-      }
-      return original;
-    };
-    bindFunctions?.(graphDiv);
-  }
-  return {
-    graphDiv,
-    copy,
-    rough,
-    background
+  const arrowheads = rough ? [] : useOpenArrowheads(graphDiv);
+  if (!rough) bindFunctions?.(graphDiv);
+  const copy = () => {
+    if (sketchMarkup) return readSvg(sketchMarkup);
+    const original = diagramSvg(svg, diagramType);
+    for (const marker of arrowheads) {
+      original.getElementById(marker.id)?.replaceWith(marker.cloneNode(true));
+    }
+    return original;
   };
+  return { graphDiv, copy, rough, background };
 };

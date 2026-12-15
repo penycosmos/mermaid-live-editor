@@ -22,6 +22,35 @@ base.describe('Embed page', () => {
     await expect(page.getByTestId(TID.embedEditLink)).toHaveAttribute('href', /\/edit#pako:/);
   });
 
+  base('嵌入组件保留缩进、覆盖链接源码并沿用同源限制', async ({ page, baseURL }) => {
+    await page.setContent(`
+      <script src="${baseURL}/embed.js"></script>
+      <mermaid-embed src="${baseURL}/embed#code:old" controls="0" width="640">
+        graph TD
+          A[中文] --> B
+      </mermaid-embed>
+      <mermaid-embed src="https://example.invalid/embed"></mermaid-embed>`);
+    const frame = page.locator('mermaid-embed iframe');
+    await expect(page.frameLocator('iframe').locator('#embed-view')).toContainText('中文');
+    await expect(frame).toHaveCount(1);
+    await expect(frame).toHaveCSS('width', '640px');
+    const url = new URL((await frame.getAttribute('src')) ?? '');
+    expect(decodeURIComponent(url.hash)).toBe('#code:graph TD\n  A[中文] --> B');
+    expect(url.search).toBe('?controls=0');
+  });
+
+  base('切换嵌入链接后清除旧错误，保持编辑器存储隔离', async ({ page }) => {
+    await page.goto('/embed#code:invalid');
+    const error = page.getByTestId(TID.embedRenderError);
+    await expect(error).toBeVisible();
+    await page.evaluate(() => {
+      location.hash = 'code:' + encodeURIComponent('graph TD\n A[已恢复]');
+    });
+    await expect(page.locator('#embed-view')).toContainText('已恢复');
+    await expect(error).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem('codeStore'))).toBeNull();
+  });
+
   base('should hide the toolbar and mode toggle with ?controls=0', async ({ page }) => {
     failOnDialog(page);
     await page.goto('/embed?controls=0');
@@ -119,4 +148,25 @@ editorTest.describe('Share dialog embed section', () => {
     await page.getByRole('radio', { name: '网页组件' }).click();
     await expect(snippet).toHaveValue(/<mermaid-embed/);
   });
+});
+
+base('分享设置同步到预览、网页组件和 iframe', async ({ page }) => {
+  await page.goto('/edit');
+  await expect(page.locator('#view svg')).toBeVisible();
+  await page.getByRole('button', { name: '本地链接与嵌入' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('图表主题').selectOption('forest');
+  await dialog.getByLabel('图表风格').selectOption('neo');
+  await dialog.getByRole('radio', { name: '深色' }).click();
+  for (const name of ['工具栏', '网格', '预览']) {
+    await dialog.getByRole('switch', { name }).click();
+  }
+  const preview = dialog.getByTestId(TID.embedPreview);
+  await expect(preview.contentFrame().locator('#embed-view svg')).toBeVisible();
+  const query = 'theme=forest&look=neo&mode=dark&controls=0&grid=0';
+  expect(await preview.getAttribute('src')).toContain(query);
+  const snippet = dialog.getByTestId(TID.embedSnippet);
+  expect(await snippet.inputValue()).toContain(query);
+  await dialog.getByRole('radio', { name: '网页组件' }).click();
+  expect(await snippet.inputValue()).toContain(query);
 });

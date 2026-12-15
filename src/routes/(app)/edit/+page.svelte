@@ -12,7 +12,7 @@
   import PanZoomToolbar from '$/components/PanZoomToolbar.svelte';
   import SyncRoughToolbar from '$/components/SyncRoughToolbar.svelte';
   import { Button } from '$/components/ui/button';
-  import * as Resizable from '$/components/ui/resizable';
+  import { PaneGroup, Pane, PaneResizer } from 'paneforge';
   import { DIAGRAM_LABELS, TID } from '$/constants';
   import { detectDiagramType } from '$/util/mermaid';
   import { PanZoomState } from '$/util/panZoom';
@@ -22,13 +22,13 @@
     inputState,
     themePreferences,
     replaceInputState,
-    updateCode,
+    replaceCode,
     updateCodeStore,
     refreshLinks,
     urls,
     validatedState
   } from '$/util/state.svelte';
-  import { initHandler } from '$/util/util';
+  import { downloadFile, initHandler } from '$/util/util';
   import { notify } from '$/util/notify';
   import { userPrefersMode, setMode } from 'mode-watcher';
   import { onDestroy, onMount } from 'svelte';
@@ -50,34 +50,31 @@
   const modeNames = { system: '跟随系统', dark: '深色主题', light: '浅色主题' };
   const nextMode = $derived(nextModes[userPrefersMode.current]);
 
-  type Panel = 'code' | 'templates' | 'themes' | 'history';
+  type Panel = (typeof panels)[number]['id'];
   let panel = $state<Panel | null>(null);
   let editorOpened = $state(false);
   $effect(() => {
     if (panel === 'code') editorOpened = true;
   });
   let width = $state(1200);
-  let isMobile = $derived(width < 768);
+  const isMobile = $derived(width < 768);
   let canvasWidth = $state(0);
   const compactDock = $derived(canvasWidth < 416);
+  const panelStyle = $derived(panel ? undefined : 'display: none');
   let fileInput: HTMLInputElement;
   let fileReadId = 0;
-  let fileName = $state('未命名图表.mmd');
+  const defaultName = '未命名图表.mmd';
+  let fileName = $state(defaultName);
   let diagramView: View;
   let actions: Actions;
   const panZoomState = new PanZoomState();
   const panels = [
-    { id: 'code', label: '代码', icon: Code2 },
-    { id: 'templates', label: '模板', icon: LayoutTemplate },
-    { id: 'themes', label: '主题', icon: Palette },
-    { id: 'history', label: '历史', icon: HistoryIcon }
+    { id: 'code', title: '代码编辑', label: '代码', icon: Code2 },
+    { id: 'templates', title: '图表模板', label: '模板', icon: LayoutTemplate },
+    { id: 'themes', title: '图表主题', label: '主题', icon: Palette },
+    { id: 'history', title: '本地历史', label: '历史', icon: HistoryIcon }
   ] as const;
-  const titles = {
-    code: '代码编辑',
-    templates: '图表模板',
-    themes: '图表主题',
-    history: '本地历史'
-  };
+  const panelTitle = $derived(panels.find((item) => item.id === panel)?.title ?? '');
 
   const frameWindow = 500;
   let fps = $state(0);
@@ -112,11 +109,10 @@
     }, frameWindow);
   };
 
-  const backup = () => addAutoEntry($state.snapshot(inputState));
   const newDiagram = () => {
-    backup();
+    addAutoEntry();
     replaceInputState({ ...defaultState });
-    fileName = '未命名图表.mmd';
+    fileName = defaultName;
     panel = 'code';
   };
   const openFile = async () => {
@@ -124,31 +120,23 @@
     if (!file) return;
     const readId = ++fileReadId;
     const revision = getCodeRevision();
+    const isCurrent = () => readId === fileReadId && revision === getCodeRevision();
     try {
       if (!/\.mmd$/i.test(file.name)) throw new Error('请选择 .mmd 源码文件');
       const code = await file.text();
-      if (readId !== fileReadId || revision !== getCodeRevision()) return;
-      backup();
-      updateCode(code, { resetPanZoom: true, updateDiagram: true });
+      if (!isCurrent()) return;
+      replaceCode(code);
       fileName = file.name;
       panel = 'code';
     } catch (error) {
-      if (readId === fileReadId && revision === getCodeRevision())
+      if (isCurrent())
         notify(error instanceof Error ? error.message : '读取文件失败，当前图表已保留');
     } finally {
       if (readId === fileReadId) fileInput.value = '';
     }
   };
-  const saveSource = () => {
-    const url = URL.createObjectURL(
-      new Blob([inputState.code], { type: 'text/plain;charset=utf-8' })
-    );
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
+  const saveSource = () =>
+    downloadFile(fileName, new Blob([inputState.code], { type: 'text/plain;charset=utf-8' }));
 
   const pasteDiagram = (event: ClipboardEvent) => {
     if (event.defaultPrevented || !(event.target instanceof Element)) return;
@@ -159,13 +147,12 @@
     if (!code || !detectDiagramType(code, {})) return;
     event.preventDefault();
     if (code === inputState.code) return;
-    backup();
-    updateCode(code, { resetPanZoom: true, updateDiagram: true });
-    fileName = '未命名图表.mmd';
+    replaceCode(code);
+    fileName = defaultName;
   };
 
   onMount(initHandler);
-  onMount(() => startAutoSave());
+  onMount(startAutoSave);
   onDestroy(resetFrameRate);
   onDestroy(() => fileReadId++);
 </script>
@@ -232,9 +219,9 @@
             'rail-button flex w-11 flex-col items-center gap-1 rounded-lg py-2.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
             panel === item.id && 'active'
           ]}
-          aria-label={titles[item.id]}
+          aria-label={item.title}
           aria-pressed={panel === item.id}
-          title={titles[item.id]}
+          title={item.title}
           onclick={() => (panel = panel === item.id ? null : item.id)}>
           <item.icon size={19} /><span class="text-[10px] font-medium">{item.label}</span>
         </button>
@@ -249,31 +236,31 @@
           <aside
             id="workspace-panel"
             class="absolute inset-0 z-20 flex flex-col bg-card"
-            style={panel ? undefined : 'display: none'}>
+            style={panelStyle}>
             {@render panelContent()}
           </aside>
         {/if}
       {:else}
-        <Resizable.PaneGroup direction="horizontal" class="h-full">
+        <PaneGroup direction="horizontal" class="flex h-full w-full">
           {#if panel || editorOpened}
-            <Resizable.Pane
+            <Pane
               order={0}
               defaultSize={30}
               minSize={22}
               maxSize={55}
               class="min-w-0 bg-card"
-              style={panel ? undefined : 'display: none'}>
+              style={panelStyle}>
               <aside id="workspace-panel" class="flex h-full min-h-0 flex-col">
                 {@render panelContent()}
               </aside>
-            </Resizable.Pane>
-            <Resizable.Handle
+            </Pane>
+            <PaneResizer
               aria-label="调整侧栏宽度"
-              class="z-20 w-px bg-border after:w-3 hover:bg-accent"
-              style={panel ? undefined : 'display: none'} />
+              class="relative z-20 flex w-px items-center justify-center bg-border after:absolute after:inset-y-0 after:left-1/2 after:w-3 after:-translate-x-1/2 hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-none"
+              style={panelStyle} />
           {/if}
-          <Resizable.Pane order={1} minSize={35} class="min-w-0">{@render canvas()}</Resizable.Pane>
-        </Resizable.PaneGroup>
+          <Pane order={1} minSize={35} class="min-w-0">{@render canvas()}</Pane>
+        </PaneGroup>
       {/if}
     </div>
   </div>
@@ -302,7 +289,7 @@
 
 {#snippet panelContent()}
   <div class="flex h-12 shrink-0 items-center justify-between border-b px-4">
-    <h2 class="text-xs font-semibold tracking-wide">{panel ? titles[panel] : ''}</h2>
+    <h2 class="text-xs font-semibold tracking-wide">{panelTitle}</h2>
     <Button variant="ghost" size="icon" title="收起侧栏" onclick={() => (panel = null)}
       ><X size={16} /></Button>
   </div>
@@ -373,8 +360,7 @@
         <PanZoomToolbar
           {panZoomState}
           fullScreenHref={urls.current.view}
-          getFullScreenHref={() => refreshLinks().view}
-          compact />
+          getFullScreenHref={() => refreshLinks().view} />
         <span class="mx-1 h-5 w-px bg-border"></span>
         <SyncRoughToolbar />
         {#if !compactDock}

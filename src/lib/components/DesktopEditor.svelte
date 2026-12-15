@@ -13,26 +13,8 @@
 
   let divElement: HTMLDivElement | undefined = $state();
   let editor: monaco.editor.IStandaloneCodeEditor | undefined;
-  let editorOptions = {
-    minimap: {
-      enabled: false
-    },
-    overviewRulerLanes: 0,
-    glyphMargin: false,
-    lineNumbersMinChars: 4
-  } satisfies monaco.editor.IStandaloneEditorConstructionOptions;
   let currentText = '';
   let isUpdatingFromState = false;
-  const applyEditorTheme = (currentMode: typeof mode.current) => {
-    if (!editor) return;
-    monaco.editor.setTheme(`mermaid${currentMode === 'dark' ? '-dark' : ''}`);
-    divElement?.classList.toggle('mermaid-dark', currentMode === 'dark');
-  };
-
-  $effect(() => {
-    applyEditorTheme(mode.current);
-  });
-
   const jsonModel = monaco.editor.createModel(
     inputState.mermaid,
     'json',
@@ -47,16 +29,11 @@
   onMount(() => {
     self.MonacoEnvironment = {
       getWorker(_, label) {
-        if (label === 'json') {
-          return new monacoJsonWorker();
-        }
-        return new monacoEditorWorker();
+        return label === 'json' ? new monacoJsonWorker() : new monacoEditorWorker();
       }
     };
 
-    if (!divElement) {
-      throw new Error('divEl is undefined');
-    }
+    if (!divElement) throw new Error('divEl is undefined');
 
     monaco.json.jsonDefaults.setDiagnosticsOptions({
       validate: true,
@@ -64,32 +41,23 @@
     });
 
     initEditor(monaco);
-    editor = monaco.editor.create(divElement, editorOptions);
+    editor = monaco.editor.create(divElement, {
+      automaticLayout: true,
+      glyphMargin: false,
+      lineNumbersMinChars: 4,
+      minimap: { enabled: false },
+      overviewRulerLanes: 0
+    });
 
     editor.onDidChangeModelContent(({ isFlush }) => {
-      const newText = editor?.getValue();
-      if (newText === undefined || currentText === newText || isFlush || isUpdatingFromState) {
-        return;
-      }
+      if (isFlush || isUpdatingFromState || !editor) return;
+      const newText = editor.getValue();
+      if (currentText === newText) return;
       currentText = newText;
       onUpdate(currentText);
     });
 
-    applyEditorTheme(mode.current);
-
-    const resizeObserver = new ResizeObserver((entries) => {
-      editor?.layout({
-        height: entries[0].contentRect.height,
-        width: entries[0].contentRect.width
-      });
-    });
-
-    if (divElement.parentElement) {
-      resizeObserver.observe(divElement);
-    }
-
     return () => {
-      resizeObserver.disconnect();
       jsonModel.dispose();
       mermaidModel.dispose();
       editor?.dispose();
@@ -97,30 +65,26 @@
   });
 
   $effect(() => {
+    const dark = mode.current === 'dark';
+    monaco.editor.setTheme(dark ? 'mermaid-dark' : 'mermaid');
+    divElement?.classList.toggle('mermaid-dark', dark);
+  });
+
+  $effect(() => {
     const { editorMode = 'code', code, mermaid } = inputState;
-    if (!editor) {
-      return;
-    }
+    if (!editor) return;
 
     const model = editorMode === 'code' ? mermaidModel : jsonModel;
 
-    if (editor.getModel()?.id !== model.id) {
-      editor.setModel(model);
-    }
+    if (editor.getModel() !== model) editor.setModel(model);
 
-    // Update editor text if it's different
     const newText = editorMode === 'code' ? code : mermaid;
     if (newText !== model.getValue()) {
       isUpdatingFromState = true;
       try {
         editor.setScrollTop(0);
         editor.pushUndoStop();
-        editor.executeEdits('updateCode', [
-          {
-            range: model.getFullModelRange(),
-            text: newText
-          }
-        ]);
+        editor.executeEdits('updateCode', [{ range: model.getFullModelRange(), text: newText }]);
         editor.pushUndoStop();
       } finally {
         isUpdatingFromState = false;

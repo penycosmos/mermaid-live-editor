@@ -8,44 +8,24 @@
     resolveEmbedSettings,
     serializeEmbedState,
     toggleMode,
-    type EmbedMode,
     type ResolvedEmbed
   } from '$/util/embed';
   import { PanZoomState } from '$/util/panZoom';
   import { resolve } from '$app/paths';
-  import { onMount } from 'svelte';
   import { Moon as DarkModeIcon, Sun as LightModeIcon } from 'lucide-svelte';
 
-  let resolved = $state<ResolvedEmbed>();
   const panZoomState = new PanZoomState();
+  const fromLocation = () => resolveEmbedSettings(new URL(location.href));
+  let resolved = $state.raw<ResolvedEmbed>(fromLocation());
+  const settings = $derived(resolved.settings);
 
-  const applyMode = (embedMode: EmbedMode) => {
-    // Local to the embed document — independent of the editor's theme store.
-    document.documentElement.classList.toggle('dark', embedMode === 'dark');
-  };
-
-  onMount(() => {
-    const resolveFromLocation = () => {
-      const next = resolveEmbedSettings(new URL(window.location.href));
-      if (next.settings) {
-        applyMode(next.settings.mode);
-      }
-      resolved = next;
-    };
-    resolveFromLocation();
-    window.addEventListener('hashchange', resolveFromLocation);
-    return () => window.removeEventListener('hashchange', resolveFromLocation);
+  // Local to this document, independent of the editor's theme store.
+  $effect(() => {
+    if (settings) document.documentElement.classList.toggle('dark', settings.mode === 'dark');
   });
-
-  const flipMode = () => {
-    if (!resolved?.settings) {
-      return;
-    }
-    const settings = toggleMode(resolved.settings);
-    applyMode(settings.mode);
-    resolved = { settings };
-  };
 </script>
+
+<svelte:window onhashchange={() => (resolved = fromLocation())} />
 
 <svelte:head>
   <title>Mermaid 离线图表</title>
@@ -54,7 +34,7 @@
 
 <div class="flex h-dvh flex-col bg-background text-foreground">
   <div class="relative min-h-0 flex-1">
-    {#if resolved?.error}
+    {#if resolved.error}
       <div class="flex h-full items-center justify-center p-4">
         <div
           data-testid={TID.embedErrorCard}
@@ -66,21 +46,12 @@
           </p>
         </div>
       </div>
-    {:else if resolved?.settings}
-      {@const settings = resolved.settings}
-      <EmbedView
-        code={settings.code}
-        config={settings.config}
-        dark={settings.mode === 'dark'}
-        grid={settings.grid}
-        pan={settings.pan}
-        {panZoomState}
-        rough={settings.rough}
-        zoom={settings.zoom} />
+    {:else if settings}
+      <EmbedView {settings} {panZoomState} />
 
       {#if settings.controls}
         <div class="absolute top-2 right-2" data-testid={TID.embedToolbar}>
-          <PanZoomToolbar {panZoomState} compact />
+          <PanZoomToolbar {panZoomState} />
         </div>
         <Button
           data-testid={TID.embedModeToggle}
@@ -88,7 +59,9 @@
           variant="ghost"
           size="icon"
           title="切换明暗主题"
-          onclick={flipMode}>
+          onclick={() => {
+            if (settings) resolved = { settings: toggleMode(settings) };
+          }}>
           {#if settings.mode === 'dark'}
             <LightModeIcon />
           {:else}
@@ -99,8 +72,8 @@
     {/if}
   </div>
 
-  {#if resolved?.settings}
-    {@const serialized = serializeEmbedState(resolved.settings)}
+  {#if settings}
+    {@const serialized = serializeEmbedState(settings)}
     <footer
       data-testid={TID.embedFooter}
       class="flex items-center justify-between gap-2 border-t bg-card px-3 py-1.5 text-xs">

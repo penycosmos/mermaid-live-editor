@@ -1,3 +1,4 @@
+import { DIAGRAM_LABELS } from '$/constants';
 import { diagramData } from '@mermaid-js/examples';
 import tidyTreeLayouts from '@mermaid-js/layout-tidy-tree';
 import zenuml from '@mermaid-js/mermaid-zenuml';
@@ -40,9 +41,7 @@ export const detectDiagramType = (code: string, config: MermaidConfig) => {
   }
 };
 
-export const parse = async (code: string) => {
-  return await mermaid.parse(code);
-};
+export const parse = (code: string) => mermaid.parse(code);
 
 /**
  * @see https://mermaid.js.org/config/schema-docs/config.html
@@ -64,13 +63,13 @@ const CONFIG_SECTION_ALIASES: Record<string, string> = {
 };
 
 const themeOfSection = (section: unknown): string | undefined => {
-  if (section && typeof section === 'object' && 'theme' in section) {
-    const { theme } = section as { theme?: unknown };
-    if (typeof theme === 'string') {
-      return theme;
-    }
-  }
-  return undefined;
+  if (
+    section &&
+    typeof section === 'object' &&
+    'theme' in section &&
+    typeof section.theme === 'string'
+  )
+    return section.theme;
 };
 
 const globalDefaultTheme: string = defaultMermaidConfig.theme ?? 'default';
@@ -84,24 +83,16 @@ export const getDefaultTheme = (diagramType: string): string => {
 
 /** Dark counterpart of a default theme: redux themes have -dark variants, anything else uses `dark`. */
 export const darkVariantOf = (theme: string): string => {
-  if (theme.includes('dark')) {
-    return theme;
-  }
+  if (theme.includes('dark')) return theme;
   return theme.startsWith('redux') ? theme.replace('redux', 'redux-dark') : 'dark';
 };
 
 // Every theme the editor may set on its own: the global default, each config
 // section's default and their dark variants. Anything else is the user's choice.
-const managedThemes = new Set<string>();
-for (const theme of [
-  globalDefaultTheme,
-  ...Object.values(defaultMermaidConfig).map(themeOfSection)
-]) {
-  if (theme) {
-    managedThemes.add(theme);
-    managedThemes.add(darkVariantOf(theme));
-  }
-}
+const defaults = [globalDefaultTheme, ...Object.values(defaultMermaidConfig).map(themeOfSection)];
+const managedThemes = new Set(
+  defaults.flatMap((theme) => (theme ? [theme, darkVariantOf(theme)] : []))
+);
 
 /** Whether the editor may replace this theme (a missing theme counts as managed). */
 export const isManagedTheme = (theme: unknown): boolean =>
@@ -111,16 +102,19 @@ type DiagramDefinition = (typeof diagramData)[number];
 
 export type SampleExample = DiagramDefinition['examples'][number];
 
-const isValidDiagram = (diagram: DiagramDefinition): diagram is Required<DiagramDefinition> => {
-  return Boolean(diagram.name && diagram.examples && diagram.examples.length > 0);
-};
+const sampleName = (name: string) => name.replace(/ (Diagram|Chart|Graph)/, '');
+
+export const sampleLabels = Object.fromEntries(
+  diagramData.map(({ name, id }) => [sampleName(name), DIAGRAM_LABELS[id]])
+);
 
 export const getSampleDiagrams = (): Record<string, SampleExample[]> => {
   const samples: Record<string, SampleExample[]> = {};
-  for (const diagram of diagramData.filter((d) => isValidDiagram(d))) {
+  for (const { name, examples } of diagramData) {
+    if (!name || !examples?.length) continue;
     // The default example comes first, so it is loaded when clicking the
     // diagram name and shown at the top of the example dropdown.
-    samples[diagram.name.replace(/ (Diagram|Chart|Graph)/, '')] = [...diagram.examples].sort(
+    samples[sampleName(name)] = [...examples].sort(
       (a, b) => Number(b.isDefault ?? false) - Number(a.isDefault ?? false)
     );
   }

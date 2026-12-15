@@ -1,6 +1,7 @@
 <script lang="ts">
   import FloatingToolbar from '$/components/FloatingToolbar.svelte';
-  import { Toggle } from '$/components/ui/toggle';
+  import { Toggle } from 'bits-ui';
+  import { toggleVariants } from '$/components/ui/toggle';
   import * as Tooltip from '$/components/ui/tooltip';
   import { defaultState, inputState, updateCodeStore } from '$/util/state.svelte';
   import { Grid3x3, PenLine } from 'lucide-svelte';
@@ -9,39 +10,30 @@
     // Handle cases where old states were saved without grid option
     updateCodeStore({ grid: defaultState.grid });
   }
+  const toggles = [
+    { key: 'rough', label: '手绘风格', icon: PenLine },
+    { key: 'grid', label: '背景网格', icon: Grid3x3 }
+  ] as const;
 </script>
 
-<Tooltip.Provider delayDuration={200} disableHoverableContent>
-  <FloatingToolbar>
+<FloatingToolbar>
+  {#each toggles as { key, label, icon: Icon } (key)}
     <Tooltip.Root>
       <Tooltip.Trigger>
         {#snippet child({ props })}
-          <Toggle
-            {...props}
-            bind:pressed={() => inputState.rough, (rough) => updateCodeStore({ rough })}
-            size="sm"
-            aria-label="手绘风格">
-            <PenLine />
-          </Toggle>
-        {/snippet}
-      </Tooltip.Trigger>
-      <Tooltip.Content>手绘风格</Tooltip.Content>
-    </Tooltip.Root>
-    <Tooltip.Root>
-      <Tooltip.Trigger>
-        {#snippet child({ props })}
-          <Toggle
+          <Toggle.Root
             {...props}
             bind:pressed={
-              () => inputState.grid ?? defaultState.grid, (grid) => updateCodeStore({ grid })
+              () => inputState[key] ?? defaultState[key],
+              (value) => updateCodeStore({ [key]: value })
             }
-            size="sm"
-            aria-label="背景网格">
-            <Grid3x3 />
-          </Toggle>
+            class={toggleVariants({ size: 'sm' })}
+            aria-label={label}>
+            <Icon />
+          </Toggle.Root>
         {/snippet}
       </Tooltip.Trigger>
-      <Tooltip.Content>背景网格</Tooltip.Content>
+      <Tooltip.Content>{label}</Tooltip.Content>
     </Tooltip.Root>
-  </FloatingToolbar>
-</Tooltip.Provider>
+  {/each}
+</FloatingToolbar>

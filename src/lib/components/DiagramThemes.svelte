@@ -44,17 +44,16 @@
               }}>
               <svg
                 viewBox="0 0 160 80"
+                stroke={colors.text}
                 stroke-linecap="round"
                 stroke-linejoin="round"
                 class="theme-preview rounded-t-md"
                 style:background={colors.background}
                 aria-hidden="true">
-                <path
-                  d="M 48 27 H 108 V 56 H 81"
-                  fill="none"
-                  stroke={colors.text}
-                  stroke-opacity="0.45" />
-                <path d="m 85 53 -4 3 4 3" fill="none" stroke={colors.text} stroke-opacity="0.45" />
+                <g fill="none" stroke-opacity="0.45">
+                  <path d="M 48 27 H 108 V 56 H 81" />
+                  <path d="m 85 53 -4 3 4 3" />
+                </g>
                 {#each [0, 1, 2] as index (index)}
                   {@const x = index === 1 ? 108 : index === 2 ? 37 : 10}
                   {@const y = index === 2 ? 46 : 17}
@@ -65,12 +64,8 @@
                     height="20"
                     rx="4"
                     fill={paletteNodeColor(theme.id, appearance.id, index)}
-                    stroke={colors.text}
                     stroke-opacity="0.4" />
-                  <path
-                    d={`M ${x + 12} ${y + 10} h 18`}
-                    stroke={colors.text}
-                    stroke-opacity="0.65" />
+                  <path d={`M ${x + 12} ${y + 10} h 18`} stroke-opacity="0.65" />
                 {/each}
               </svg>
               <span class="flex items-center gap-1 px-2.5 pt-2 text-xs font-medium">

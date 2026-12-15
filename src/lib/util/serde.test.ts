@@ -18,6 +18,11 @@ describe('Serde tests', () => {
       mermaid: '{\n  "theme": "forest"\n}'
     });
   });
+  it('reads unprefixed Base64 and rejects inherited codec names', () => {
+    const raw = serializeState(defaultState, 'base64').slice('base64:'.length);
+    expect(deserializeState(raw)).toEqual(defaultState);
+    expect(() => deserializeState('constructor:' + raw)).toThrow('Unknown serde type: constructor');
+  });
   it('rejects decoded values without a diagram string', () => {
     for (const code of [null, 3, {}, []]) {
       expect(() =>

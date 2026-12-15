@@ -15,257 +15,51 @@ const lettersRegex = new RegExp(`${letter}+`);
 
 export const initEditor = (monacoEditor: typeof Monaco): void => {
   monacoEditor.languages.register({ id: 'mermaid' });
-  const requirementDiagrams = [
-    'requirement',
-    'functionalRequirement',
-    'interfaceRequirement',
-    'performanceRequirement',
-    'physicalRequirement',
-    'designConstraint'
+  type Rule = Monaco.languages.IShortMonarchLanguageRule1;
+  const identifier = (cases: Record<string, string>, pattern = identifierRegex): Rule => [
+    pattern,
+    { cases }
   ];
-  const keywords: Record<
-    string,
-    {
-      typeKeywords: string[];
-      blockKeywords: string[];
-      keywords: string[];
-    }
-  > = {
-    c4Diagram: {
-      blockKeywords: [
-        'Boundary',
-        'Enterprise_Boundary',
-        'System_Boundary',
-        'Container_Boundary',
-        'Node',
-        'Node_L',
-        'Node_R'
-      ],
-      keywords: [
-        'title',
-        'accDescription',
-        'direction',
-        'TB',
-        'BT',
-        'RL',
-        'LR',
-        'Person_Ext',
-        'Person',
-        'SystemQueue_Ext',
-        'SystemDb_Ext',
-        'System_Ext',
-        'SystemQueue',
-        'SystemDb',
-        'System',
-        'ContainerQueue_Ext',
-        'ContainerDb_Ext',
-        'Container_Ext',
-        'ContainerQueue',
-        'ContainerDb',
-        'Container',
-        'ComponentQueue_Ext',
-        'ComponentDb_Ext',
-        'Component_Ext',
-        'ComponentQueue',
-        'ComponentDb',
-        'Component',
-        'Deployment_Node',
-        'Rel',
-        'BiRel',
-        'Rel_Up',
-        'Rel_U',
-        'Rel_Down',
-        'Rel_D',
-        'Rel_Left',
-        'Rel_L',
-        'Rel_Right',
-        'Rel_R',
-        'Rel_Back',
-        'RelIndex'
-      ],
-      typeKeywords: ['C4Context', 'C4Container', 'C4Component', 'C4Dynamic', 'C4Deployment']
-    },
-    classDiagram: {
-      blockKeywords: ['class'],
-      keywords: [
-        'link',
-        'click',
-        'callback',
-        'call',
-        'href',
-        'cssClass',
-        'direction',
-        'TB',
-        'BT',
-        'RL',
-        'LR',
-        'title',
-        'accDescription',
-        'order'
-      ],
-      typeKeywords: ['classDiagram', 'classDiagram-v2']
-    },
-    erDiagram: {
-      blockKeywords: [],
-      keywords: ['title', 'accDescription'],
-      typeKeywords: ['erDiagram']
-    },
-    flowchart: {
-      blockKeywords: ['subgraph', 'end'],
-      keywords: [
-        'TB',
-        'TD',
-        'BT',
-        'RL',
-        'LR',
-        'click',
-        'call',
-        'href',
-        '_self',
-        '_blank',
-        '_parent',
-        '_top',
-        'linkStyle',
-        'style',
-        'classDef',
-        'class',
-        'direction',
-        'interpolate'
-      ],
-      typeKeywords: ['flowchart', 'flowchart-v2', 'graph']
-    },
-    gantt: {
-      blockKeywords: [],
-      keywords: [
-        'title',
-        'dateFormat',
-        'axisFormat',
-        'todayMarker',
-        'section',
-        'excludes',
-        'inclusiveEndDates'
-      ],
-      typeKeywords: ['gantt']
-    },
-    gitGraph: {
-      blockKeywords: [],
-      keywords: [
-        'accTitle',
-        'accDescr',
-        'commit',
-        'cherry-pick',
-        'branch',
-        'merge',
-        'reset',
-        'checkout',
-        'LR',
-        'BT',
-        'id',
-        'msg',
-        'type',
-        'tag',
-        'NORMAL',
-        'REVERSE',
-        'HIGHLIGHT'
-      ],
-      typeKeywords: ['gitGraph']
-    },
-    info: {
-      blockKeywords: [],
-      keywords: ['showInfo'],
-      typeKeywords: ['info']
-    },
-    journey: {
-      blockKeywords: ['section'],
-      keywords: ['title'],
-      typeKeywords: ['journey']
-    },
-    pie: {
-      blockKeywords: [],
-      keywords: ['showData', 'title', 'accDescr', 'accTitle'],
-      typeKeywords: ['pie']
-    },
-    requirementDiagram: {
-      blockKeywords: [...requirementDiagrams, 'element'],
-      keywords: [],
-      typeKeywords: ['requirement', 'requirementDiagram']
-    },
-    sankey: {
-      blockKeywords: [],
-      keywords: [],
-      typeKeywords: ['sankey-beta']
-    },
-    sequenceDiagram: {
-      blockKeywords: ['alt', 'par', 'and', 'loop', 'else', 'end', 'rect', 'opt', 'alt', 'rect'],
-      keywords: [
-        'participant',
-        'as',
-        'Note',
-        'note',
-        'right of',
-        'left of',
-        'over',
-        'activate',
-        'deactivate',
-        'autonumber',
-        'title',
-        'actor',
-        'accDescription',
-        'link',
-        'links'
-      ],
-      typeKeywords: ['sequenceDiagram']
-    },
-    stateDiagram: {
-      blockKeywords: ['state', 'note', 'end'],
-      keywords: ['state', 'as', 'hide empty description', 'direction', 'TB', 'BT', 'RL', 'LR'],
-      typeKeywords: ['stateDiagram', 'stateDiagram-v2']
-    }
+  const commonKeywords = { 'title|accDescription|direction|TB|BT|RL|LR': 'keyword' };
+  const c4Keywords = {
+    'Person(_Ext)?': 'keyword',
+    '(System|Container|Component)(Db|Queue)?(_Ext)?': 'keyword',
+    'Deployment_Node|Rel|BiRel|RelIndex': 'keyword',
+    'Rel_(Up|U|Down|D|Left|L|Right|R|Back)': 'keyword'
   };
-
-  const configDirectiveHandler = [
+  const quotedString: Rule = [/".*?"/, 'string'];
+  const diagramTitle: Rule = [/(title|accDescription)(.*$)/, ['keyword', 'string']];
+  const title: Rule = [/(title)(.*)/, ['keyword', 'string']];
+  const comment: Rule = [commentRegex, 'comment'];
+  // Monarch 按顺序匹配，原先首项为 @default 的规则始终标为变量。
+  const variable: Rule = [identifierRegex, 'variable'];
+  const configDirectiveHandler: Rule = [
     /^\s*%%(?={)/,
     {
       next: '@configDirective',
       nextEmbedded: 'javascript',
       token: 'string'
     }
-  ] as Monaco.languages.IShortMonarchLanguageRule1;
+  ];
 
-  // Register a tokens provider for the mermaid language
+  // Monarch 的 cases 支持以 | 分隔的关键词及整词正则，@default 必须放在最后。
   monacoEditor.languages.setMonarchTokensProvider('mermaid', {
-    ...Object.entries(keywords)
-      .map((entry) =>
-        Object.fromEntries(
-          Object.entries(entry[1]).map((deepEntry) => [
-            entry[0] + deepEntry[0][0].toUpperCase() + deepEntry[0].slice(1),
-            deepEntry[1]
-          ])
-        )
-      )
-      .reduce(
-        (overallKeywords, nextKeyword) => ({
-          ...overallKeywords,
-          ...nextKeyword
-        }),
-        {}
-      ),
     tokenizer: {
       c4Diagram: [
         configDirectiveHandler,
-        [/(title|accDescription)(.*$)/, ['keyword', 'string']],
+        diagramTitle,
         [/\(/, { next: 'c4DiagramParenthesis', token: 'delimiter.bracket' }],
-        [
-          looseIdentifierRegex,
+        identifier(
           {
-            cases: {
-              '@c4DiagramBlockKeywords': 'typeKeyword',
-              '@c4DiagramKeywords': 'keyword',
-              '@default': 'variable'
-            }
-          }
-        ],
-        [commentRegex, 'comment']
+            ...commonKeywords,
+            '(Enterprise_|System_|Container_)?Boundary': 'typeKeyword',
+            'Node(_[LR])?': 'typeKeyword',
+            ...c4Keywords,
+            '@default': 'variable'
+          },
+          looseIdentifierRegex
+        ),
+        comment
       ],
       c4DiagramParenthesis: [
         [/,/, 'delimiter.bracket'],
@@ -282,47 +76,34 @@ export const initEditor = (monacoEditor: typeof Monaco): void => {
         [new RegExp(`(?!class\\s)(${letter}+)(\\s+${letter}+)`), ['type', 'variable']],
         [/(\*|<\|?|o)?(--|\.\.)(\*|\|?>|o)?/, 'transition'],
         [/^\s*class\s(?!.*{)/, 'keyword'],
-        [
-          identifierRegex,
-          {
-            cases: {
-              '@classDiagramBlockKeywords': 'typeKeyword',
-              '@classDiagramKeywords': 'keyword',
-              '@default': 'variable'
-            }
-          }
-        ],
-        [commentRegex, 'comment'],
+        identifier({
+          ...commonKeywords,
+          class: 'typeKeyword',
+          'link|click|callback|call|href|cssClass|order': 'keyword',
+          '@default': 'variable'
+        }),
+        comment,
         [/(<<)(.+?)(>>)/, ['delimiter.bracket', 'annotation', 'delimiter.bracket']],
-        [/".*?"/, 'string'],
+        quotedString,
         [/:::/, 'transition'],
         [/:|\+|-|#|~|\*\s*$|\$\s*$|\(|\)|{|}/, 'delimiter.bracket']
       ],
       configDirective: [[/%%$/, { next: '@pop', nextEmbedded: '@pop', token: 'string' }]],
       erDiagram: [
         configDirectiveHandler,
-        [/(title|accDescription)(.*$)/, ['keyword', 'string']],
+        diagramTitle,
         [/[|}][o|](--|\.\.)[o|][{|]/, 'transition'],
-        [/".*?"/, 'string'],
+        quotedString,
         [/(:)(.*?$)/, ['delimiter.bracket', 'string']],
         [/[:{}]/, 'delimiter.bracket'],
         [new RegExp(`(${letter}+)(\\s+${letter}+)`), ['type', 'variable']],
-        [commentRegex, 'comment'],
+        comment,
         [looseIdentifierRegex, 'variable']
       ],
       flowchart: [
         configDirectiveHandler,
         [/[ox]?(--+|==+)[ox]/, 'transition'],
-        [
-          identifierRegex,
-          {
-            cases: {
-              '@default': 'variable',
-              '@flowchartBlockKeywords': 'typeKeyword',
-              '@flowchartKeywords': 'keyword'
-            }
-          }
-        ],
+        variable,
         [/\|+.+?\|+/, 'string'],
         [/\[+(\\.+?[/\\]|\/.+?[/\\])]+/, 'string'],
         [/[>[]+[^[\]|]+?]+/, 'string'],
@@ -334,24 +115,18 @@ export const initEditor = (monacoEditor: typeof Monaco): void => {
         [/<?(--+|==+)>|===+|---+/, 'transition'],
         [/:::/, 'transition'],
         [/[&;]/, 'delimiter.bracket'],
-        [/".*?"/, 'string'],
-        [commentRegex, 'comment']
+        quotedString,
+        comment
       ],
       gantt: [
         configDirectiveHandler,
-        [/(title)(.*)/, ['keyword', 'string']],
+        title,
         [/(section)(.*)/, ['typeKeyword', 'string']],
         [/^\s*([^\n:]*?)(:)/, ['string', 'delimiter.bracket']],
-        [
-          identifierRegex,
-          {
-            cases: {
-              '@ganttBlockKeywords': 'typeKeyword',
-              '@ganttKeywords': 'keyword'
-            }
-          }
-        ],
-        [commentRegex, 'comment'],
+        identifier({
+          'title|dateFormat|axisFormat|todayMarker|section|excludes|inclusiveEndDates': 'keyword'
+        }),
+        comment,
         [/:/, 'delimiter.bracket']
       ],
       gitGraph: [
@@ -362,48 +137,26 @@ export const initEditor = (monacoEditor: typeof Monaco): void => {
           /(^\s*branch)(.*?)(\s+order)(:\s*)(\d+\s*$)/,
           ['keyword', 'variable', 'keyword', 'delimiter.bracket', 'number']
         ],
-        [/".*?"/, 'string'],
+        quotedString,
         [
           /(^\s*)(branch|reset|merge|checkout)(\s*\S+)/m,
           ['delimiter.bracket', 'keyword', 'variable']
         ],
-        [
-          identifierRegex,
-          {
-            cases: {
-              '@gitGraphBlockKeywords': 'typeKeyword',
-              '@gitGraphKeywords': 'keyword'
-            }
-          }
-        ],
-        [commentRegex, 'comment'],
+        identifier({
+          'commit|branch|merge|reset|checkout': 'keyword',
+          'cherry-pick': 'keyword',
+          'accTitle|accDescr|LR|BT|id|msg|type|tag': 'keyword',
+          'NORMAL|REVERSE|HIGHLIGHT': 'keyword'
+        }),
+        comment,
         [/\^/, 'delimiter.bracket']
       ],
-      info: [
-        [
-          identifierRegex,
-          {
-            cases: {
-              '@infoBlockKeywords': 'typeKeyword',
-              '@infoKeywords': 'keyword'
-            }
-          }
-        ]
-      ],
+      info: [identifier({ showInfo: 'keyword' })],
       journey: [
         configDirectiveHandler,
-        [/(title)(.*)/, ['keyword', 'string']],
+        title,
         [/(section)(.*)/, ['typeKeyword', 'string']],
-        [
-          identifierRegex,
-          {
-            cases: {
-              '@default': 'variable',
-              '@journeyBlockKeywords': 'typeKeyword',
-              '@journeyKeywords': 'keyword'
-            }
-          }
-        ],
+        variable,
         [
           /(^\s*.+?)(:)(.*?)(:)(.*?)([$,])/,
           [
@@ -417,7 +170,7 @@ export const initEditor = (monacoEditor: typeof Monaco): void => {
         ],
         [/,/, 'delimiter.bracket'],
         [/(^\s*.+?)(:)([^:]*?)$/, ['string', 'delimiter.bracket', 'variable']],
-        [commentRegex, 'comment']
+        comment
       ],
       optionsGitGraph: [
         [
@@ -431,37 +184,21 @@ export const initEditor = (monacoEditor: typeof Monaco): void => {
       ],
       pie: [
         configDirectiveHandler,
-        [/(title|accDescription)(.*$)/, ['keyword', 'string']],
-        [
-          identifierRegex,
-          {
-            cases: {
-              '@pieBlockKeywords': 'typeKeyword',
-              '@pieKeywords': 'keyword'
-            }
-          }
-        ],
-        [/".*?"/, 'string'],
+        diagramTitle,
+        identifier({ 'showData|title|accDescr|accTitle': 'keyword' }),
+        quotedString,
         [/\s*\d+/, 'number'],
         [/:/, 'delimiter.bracket'],
-        [commentRegex, 'comment']
+        comment
       ],
       requirementDiagram: [
         configDirectiveHandler,
         [/->|<-|-/, 'transition'],
         [/(\d+\.)*\d+/, 'number'],
-        [
-          looseIdentifierRegex,
-          {
-            cases: {
-              '@default': 'variable',
-              '@requirementDiagramBlockKeywords': 'typeKeyword'
-            }
-          }
-        ],
+        [looseIdentifierRegex, 'variable'],
         [/[/:{}]/, 'delimiter.bracket'],
-        [commentRegex, 'comment'],
-        [/".*?"/, 'string']
+        comment,
+        quotedString
       ],
       root: [
         [/^\s*gitGraph/m, 'typeKeyword', 'gitGraph'],
@@ -486,13 +223,13 @@ export const initEditor = (monacoEditor: typeof Monaco): void => {
       ],
       sankey: [
         configDirectiveHandler,
-        [/(title)(.*)/, ['keyword', 'string']],
+        title,
         [/(accTitle|accDescr)(\s*:)(\s*[^\n\r]+$)/, ['keyword', 'delimiter.bracket', 'string']],
-        [/".*?"/, 'string'],
+        quotedString,
         [lettersRegex, 'string'],
         [/\s*\d+/, 'number'],
         [/,/, 'delimiter.bracket'],
-        [commentRegex, 'comment']
+        comment
       ],
       sequenceDiagram: [
         configDirectiveHandler,
@@ -516,22 +253,12 @@ export const initEditor = (monacoEditor: typeof Monaco): void => {
             }
           ]
         ],
-        [
-          identifierRegex,
-          {
-            cases: {
-              '@default': 'variable',
-              '@sequenceDiagramBlockKeywords': 'typeKeyword',
-              '@sequenceDiagramKeywords': 'keyword'
-            }
-          }
-        ],
+        variable,
         [/(--?>?>|--?[)x])[+-]?/, 'transition'],
         [/(:)([^\n:]*?$)/, ['delimiter.bracket', 'string']],
-        [commentRegex, 'comment']
+        comment
       ],
       sequenceDiagramLinksProps: [
-        // [/^:/, { token: 'delimiter.bracket', nextEmbedded: 'json' }],
         [/$|;/, { next: '@pop', nextEmbedded: '@pop', token: 'delimiter.bracket' }]
       ],
       stateDiagram: [
@@ -541,20 +268,11 @@ export const initEditor = (monacoEditor: typeof Monaco): void => {
         [/^\s*state\s(?!.*{)/, 'keyword'],
         [/(<<)(fork|join|choice)(>>)/, 'annotation'],
         [/(\[\[)(fork|join|choice)(]])/, ['delimiter.bracket', 'annotation', 'delimiter.bracket']],
-        [
-          identifierRegex,
-          {
-            cases: {
-              '@default': 'variable',
-              '@stateDiagramBlockKeywords': 'typeKeyword',
-              '@stateDiagramKeywords': 'keyword'
-            }
-          }
-        ],
-        [/".*?"/, 'string'],
+        variable,
+        quotedString,
         [/(:)([^\n:]*?$)/, ['delimiter.bracket', 'string']],
         [/{|}/, 'delimiter.bracket'],
-        [commentRegex, 'comment'],
+        comment,
         [/-->/, 'transition'],
         [/\[.*?]/, 'string']
       ],
@@ -565,15 +283,17 @@ export const initEditor = (monacoEditor: typeof Monaco): void => {
     }
   });
 
+  const commonRules = [
+    { fontStyle: 'bold', foreground: '9650c8', token: 'typeKeyword' },
+    { fontStyle: 'bold', foreground: '008800', token: 'transition' },
+    { foreground: '9cdcfe', token: 'identifier' }
+  ];
+
   monacoEditor.editor.defineTheme('mermaid-dark', {
     base: 'vs-dark',
     colors: {},
     inherit: true,
-    rules: [
-      { fontStyle: 'bold', foreground: '9650c8', token: 'typeKeyword' },
-      { fontStyle: 'bold', foreground: '008800', token: 'transition' },
-      { foreground: '9cdcfe', token: 'identifier' }
-    ]
+    rules: commonRules
   });
 
   monacoEditor.editor.defineTheme('mermaid', {
@@ -581,44 +301,25 @@ export const initEditor = (monacoEditor: typeof Monaco): void => {
     colors: {},
     inherit: true,
     rules: [
-      { fontStyle: 'bold', foreground: '9650c8', token: 'typeKeyword' },
+      ...commonRules,
       { foreground: '649696', token: 'keyword' },
       { fontStyle: 'bold', foreground: 'ff0000', token: 'custom-error' },
       { foreground: 'AA8500', token: 'string' },
-      { fontStyle: 'bold', foreground: '008800', token: 'transition' },
       { fontStyle: 'bold', foreground: '000000', token: 'delimiter.bracket' },
       { foreground: '4b4b96', token: 'annotation' },
       { foreground: '4b4b96', token: 'number' },
       { foreground: '888c89', token: 'comment' },
       { foreground: 'A22889', token: 'variable' },
-      { foreground: '2BDEA8', token: 'type' },
-      { foreground: '9cdcfe', token: 'identifier' }
+      { foreground: '2BDEA8', token: 'type' }
     ]
   });
 
   monacoEditor.languages.registerCompletionItemProvider('mermaid', {
-    provideCompletionItems: () => {
-      return {
-        suggestions: []
-      };
-    }
+    provideCompletionItems: () => ({ suggestions: [] })
   });
 
   monacoEditor.languages.setLanguageConfiguration('mermaid', {
-    autoClosingPairs: [
-      {
-        close: ')',
-        open: '('
-      },
-      {
-        close: '}',
-        open: '{'
-      },
-      {
-        close: ']',
-        open: '['
-      }
-    ],
+    // Monaco 从 brackets 推导对应的自动闭合字符。
     brackets: [
       ['(', ')'],
       ['{', '}'],

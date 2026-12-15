@@ -17,12 +17,7 @@
  * imports) so it can be dropped into any page with a single script tag.
  */
 
-/**
- * Keep in sync with `EMBED_IFRAME_SANDBOX` in `$/util/embedCode`.
- * `allow-same-origin` is required for the SvelteKit `/embed` app to boot; see embedCode.ts.
- */
-const IFRAME_SANDBOX =
-  'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox';
+import { EMBED_IFRAME_SANDBOX } from './lib/constants';
 
 /**
  * Resolve the loader script URL. `document.currentScript` is null for async/defer scripts,
@@ -32,15 +27,11 @@ const resolveScriptUrl = (): URL | null => {
   if (document.currentScript instanceof HTMLScriptElement && document.currentScript.src) {
     return new URL(document.currentScript.src);
   }
-  for (const element of document.querySelectorAll('script[src]')) {
-    if (!(element instanceof HTMLScriptElement)) {
-      continue;
-    }
+  for (const element of document.scripts) {
+    if (!(element instanceof HTMLScriptElement) || !element.hasAttribute('src')) continue;
     try {
       const url = new URL(element.src, window.location.href);
-      if (/\/embed\.js$/i.test(url.pathname)) {
-        return url;
-      }
+      if (/\/embed\.js$/i.test(url.pathname)) return url;
     } catch {
       // ignore invalid script URLs
     }
@@ -49,38 +40,26 @@ const resolveScriptUrl = (): URL | null => {
 };
 
 const scriptUrl = resolveScriptUrl();
-const prefix = scriptUrl
-  ? scriptUrl.origin + scriptUrl.pathname.replace(/\/embed\.js$/i, '')
+const defaultBase = scriptUrl
+  ? scriptUrl.origin + scriptUrl.pathname.replace(/\/embed\.js$/i, '') + '/embed'
   : null;
-const defaultBase = prefix ? `${prefix}/embed` : null;
 const allowedOrigin = scriptUrl?.origin;
 
 const passthroughAttributes = ['theme', 'look', 'mode', 'grid', 'pan', 'zoom', 'controls'];
 
 const px = (value: string | null, fallback: string): string => {
-  if (value === null) {
-    return fallback;
-  }
+  if (value === null) return fallback;
   return /^\d+$/.test(value) ? `${value}px` : value;
 };
 
 // Strip the common leading indentation from inline HTML so the diagram code is clean.
 const dedent = (text: string): string => {
   const lines = text.replaceAll('\t', '  ').split('\n');
-  while (lines.length > 0 && lines[0].trim() === '') {
-    lines.shift();
-  }
-  while (lines.length > 0 && lines.at(-1)?.trim() === '') {
-    lines.pop();
-  }
-  let indent = Number.POSITIVE_INFINITY;
+  while (lines.length && !lines[0].trim()) lines.shift();
+  while (lines.length && !lines.at(-1)?.trim()) lines.pop();
+  let indent = Infinity;
   for (const line of lines) {
-    if (line.trim() !== '') {
-      indent = Math.min(indent, line.length - line.trimStart().length);
-    }
-  }
-  if (!Number.isFinite(indent)) {
-    indent = 0;
+    if (line.trim()) indent = Math.min(indent, line.length - line.trimStart().length);
   }
   return lines.map((line) => line.slice(indent)).join('\n');
 };
@@ -95,9 +74,7 @@ const buildUrl = (element: HTMLElement): string | undefined => {
   }
 
   const src = srcAttribute ?? defaultBase;
-  if (!src) {
-    return undefined;
-  }
+  if (!src) return;
 
   let url: URL;
   try {
@@ -116,17 +93,13 @@ const buildUrl = (element: HTMLElement): string | undefined => {
 
   for (const name of passthroughAttributes) {
     const value = element.getAttribute(name);
-    if (value !== null) {
-      url.searchParams.set(name, value);
-    }
+    if (value !== null) url.searchParams.set(name, value);
   }
 
   // Inline body code wins over whatever code the src URL carried. Put it in the
   // hash (`#code:…`) so it stays out of query strings / server logs / Referer.
   const code = dedent(element.textContent ?? '');
-  if (code.trim() !== '') {
-    url.hash = `code:${encodeURIComponent(code)}`;
-  }
+  if (code) url.hash = `code:${encodeURIComponent(code)}`;
 
   return url.toString();
 };
@@ -134,14 +107,10 @@ const buildUrl = (element: HTMLElement): string | undefined => {
 const rendered = new WeakSet<HTMLElement>();
 
 const render = (element: HTMLElement): void => {
-  if (rendered.has(element)) {
-    return;
-  }
+  if (rendered.has(element)) return;
 
   const src = buildUrl(element);
-  if (!src) {
-    return;
-  }
+  if (!src) return;
   rendered.add(element);
 
   const iframe = document.createElement('iframe');
@@ -149,15 +118,14 @@ const render = (element: HTMLElement): void => {
   iframe.title = element.getAttribute('title') ?? 'Mermaid diagram';
   iframe.loading = 'lazy';
   iframe.setAttribute('frameborder', '0');
-  iframe.setAttribute('sandbox', IFRAME_SANDBOX);
+  iframe.setAttribute('sandbox', EMBED_IFRAME_SANDBOX);
   iframe.style.border = '0';
   iframe.style.display = 'block';
   iframe.style.width = px(element.getAttribute('width'), '100%');
   iframe.style.height = px(element.getAttribute('height'), '480px');
 
   element.style.display = 'block';
-  element.textContent = '';
-  element.append(iframe);
+  element.replaceChildren(iframe);
 };
 
 if ('customElements' in window) {
@@ -174,5 +142,3 @@ if ('customElements' in window) {
     }
   );
 }
-
-export {};

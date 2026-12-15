@@ -36,39 +36,23 @@ export interface ResolvedEmbed {
 export const isDarkTheme = (theme: string): boolean => /dark/i.test(theme);
 
 /** Widget settings that travel in the query string. Decoded by {@link resolveEmbedSettings}. */
-export interface EmbedParams {
-  controls?: boolean;
-  grid?: boolean;
-  look?: string;
-  mode?: EmbedMode;
-  theme?: string;
-}
+export type EmbedParams = Partial<
+  Pick<EmbedSettings, 'controls' | 'grid' | 'look' | 'mode' | 'theme'>
+>;
 
-/** Encode settings as query params (only non-defaults) — the inverse of {@link resolveEmbedSettings}. */
-export const encodeEmbedParams = ({ controls, grid, look, mode, theme }: EmbedParams): string => {
+/** Only non-default settings travel in the query string. */
+export const encodeEmbedParams = ({ controls, grid, look, mode, theme }: EmbedParams) => {
   const query = new URLSearchParams();
-  if (theme) {
-    query.set('theme', theme);
-  }
-  if (look) {
-    query.set('look', look);
-  }
-  if (mode) {
-    query.set('mode', mode);
-  }
-  if (controls === false) {
-    query.set('controls', '0');
-  }
-  if (grid === false) {
-    query.set('grid', '0');
-  }
+  if (theme) query.set('theme', theme);
+  if (look) query.set('look', look);
+  if (mode) query.set('mode', mode);
+  if (controls === false) query.set('controls', '0');
+  if (grid === false) query.set('grid', '0');
   return query.toString();
 };
 
 const parsePan = (value: string | null): { x: number; y: number } | undefined => {
-  if (!value) {
-    return undefined;
-  }
+  if (!value) return;
   const [x, y] = value.split(',').map(Number);
   return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
 };
@@ -90,22 +74,10 @@ export const resolveEmbedSettings = (url: URL): ResolvedEmbed => {
   const hash = url.hash.replace(/^#/, '');
   let baseState: State | undefined;
   let hashCode: string | undefined;
-  let hashFailed = false;
-  if (hash.startsWith('code:')) {
-    try {
-      hashCode = decodeURIComponent(hash.slice('code:'.length));
-    } catch {
-      hashFailed = true;
-    }
-  } else if (hash) {
-    try {
-      baseState = deserializeState(hash);
-    } catch {
-      hashFailed = true;
-    }
-  }
-
-  if (hashFailed) {
+  try {
+    if (hash.startsWith('code:')) hashCode = decodeURIComponent(hash.slice('code:'.length));
+    else if (hash) baseState = deserializeState(hash);
+  } catch {
     return { error: '无法读取图表，请检查链接是否完整。' };
   }
 
@@ -149,23 +121,17 @@ export const toggleMode = (settings: EmbedSettings): EmbedSettings => {
   return { ...settings, mode: settings.mode === 'dark' ? 'light' : 'dark' };
 };
 
-/** Build a shareable State from the current settings (for the footer links). */
-const buildEditState = (settings: EmbedSettings): State => {
-  return {
+/** Serialize the resolved settings as editor-hash state for the footer. */
+export const serializeEmbedState = ({ code, config, grid, pan, rough, zoom }: EmbedSettings) =>
+  serializeState({
     ...defaultState,
-    code: settings.code,
-    grid: settings.grid,
-    mermaid: JSON.stringify(settings.config, undefined, 2),
-    pan: settings.pan,
-    rough: settings.rough,
-    zoom: settings.zoom
-  };
-};
-
-/** Serialize the resolved settings as editor-hash state, shared by the footer links. */
-export const serializeEmbedState = (settings: EmbedSettings): string => {
-  return serializeState(buildEditState(settings));
-};
+    code,
+    grid,
+    mermaid: JSON.stringify(config, undefined, 2),
+    pan,
+    rough,
+    zoom
+  });
 
 /** "Edit" link → this site's own editor, carrying the state in the hash. */
 export const buildEditUrl = (serialized: string, editBase: string): string => {

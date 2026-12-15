@@ -1,3 +1,4 @@
+import memoize from 'lodash-es/memoize';
 import { keepDiagramLocal } from './offline';
 
 /** Build a self-contained copy without changing the preview's DOM. */
@@ -38,27 +39,19 @@ export const prepareExportSvg = async (
     svg.prepend(style);
   }
 
-  const resources = new Map<string, Promise<string>>();
-  const inline = (url: string): Promise<string> => {
-    if (url.startsWith('#') || url.startsWith('data:')) return Promise.resolve(url);
-    let resource = resources.get(url);
-    if (!resource) {
-      resource = (async () => {
-        const response = await fetch(url);
-        if (!response.ok) throw new Error('无法读取本地图表资源');
-        const blob = await response.blob();
-        const fragment = new URL(url, window.location.href).hash;
-        return await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result) + fragment);
-          reader.onerror = () => reject(new Error('无法内嵌本地图表资源'));
-          reader.readAsDataURL(blob);
-        });
-      })();
-      resources.set(url, resource);
-    }
-    return resource;
-  };
+  const inline = memoize(async (url: string) => {
+    if (url.startsWith('#') || url.startsWith('data:')) return url;
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('无法读取本地图表资源');
+    const blob = await response.blob();
+    const fragment = new URL(url, window.location.href).hash;
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result) + fragment);
+      reader.onerror = () => reject(new Error('无法内嵌本地图表资源'));
+      reader.readAsDataURL(blob);
+    });
+  });
   for (const image of svg.querySelectorAll('image, img, feImage')) {
     for (const attribute of ['src', 'href', 'xlink:href']) {
       const url = image.getAttribute(attribute);
@@ -66,6 +59,11 @@ export const prepareExportSvg = async (
     }
   }
   // Include CSS resources too, including local images and custom local fonts.
+  const inlineCss = async (value: string) => {
+    for (const match of value.matchAll(/url\(\s*(["']?)(.*?)\1\s*\)/gi))
+      value = value.replace(match[0], `url("${await inline(match[2])}")`);
+    return value;
+  };
   for (const element of [svg, ...svg.querySelectorAll('*')]) {
     for (const name of [
       'style',
@@ -78,18 +76,11 @@ export const prepareExportSvg = async (
       'marker-mid',
       'marker-end'
     ]) {
-      let value = element.getAttribute(name);
-      if (!value) continue;
-      for (const match of value.matchAll(/url\(\s*(["']?)(.*?)\1\s*\)/gi))
-        value = value.replace(match[0], `url("${await inline(match[2])}")`);
-      element.setAttribute(name, value);
+      const value = element.getAttribute(name);
+      if (value && /url\(/i.test(value)) element.setAttribute(name, await inlineCss(value));
     }
-    if (element.localName === 'style') {
-      let css = element.textContent ?? '';
-      for (const match of css.matchAll(/url\(\s*(["']?)(.*?)\1\s*\)/gi))
-        css = css.replace(match[0], `url("${await inline(match[2])}")`);
-      element.textContent = css;
-    }
+    if (element.localName === 'style')
+      element.textContent = await inlineCss(element.textContent ?? '');
   }
   return svg;
 };

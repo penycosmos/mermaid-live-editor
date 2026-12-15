@@ -18,7 +18,6 @@
   let activeMode = inputState.editorMode ?? 'code';
   const documents: Partial<Record<typeof activeMode, EditorState>> = {};
   const themeCompartment = new Compartment();
-  const languageCompartment = new Compartment();
 
   const { onUpdate }: EditorProps = $props();
 
@@ -33,28 +32,19 @@
       doc: text,
       extensions: [
         basicSetup,
-        languageCompartment.of(isConfig ? json() : yamlFrontmatter({ content: markdown() })),
+        isConfig ? json() : yamlFrontmatter({ content: markdown() }),
         themeCompartment.of([]),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) {
-            const newText = update.state.doc.toString();
-            if (currentText === newText) {
-              return;
-            }
-            currentText = newText;
-            onUpdate(newText);
-          }
+          if (!update.docChanged) return;
+          const text = update.state.doc.toString();
+          if (text === currentText) return;
+          currentText = text;
+          onUpdate(text);
         }),
         EditorView.theme({
-          '&.cm-focused': {
-            outline: 'none'
-          },
-          '&.cm-editor': {
-            height: '100%'
-          },
-          '&.cm-scroller': {
-            overflow: 'auto'
-          }
+          '&.cm-focused': { outline: 'none' },
+          '&.cm-editor': { height: '100%' },
+          '&.cm-scroller': { overflow: 'auto' }
         })
       ]
     });
@@ -67,9 +57,7 @@
       parent: editorContainer
     });
 
-    return () => {
-      editorView?.destroy();
-    };
+    return () => editorView?.destroy();
   });
 
   $effect(() => {
@@ -85,11 +73,7 @@
     currentText = text;
     if (editorView.state.doc.toString() !== text) {
       editorView.dispatch({
-        changes: {
-          from: 0,
-          to: editorView.state.doc.length,
-          insert: text
-        }
+        changes: { from: 0, to: editorView.state.doc.length, insert: text }
       });
     }
   });

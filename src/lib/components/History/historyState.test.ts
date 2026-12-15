@@ -224,6 +224,17 @@ describe('restoreEntries', () => {
     expect(entriesFor('manual').map((e) => e.id)).toEqual(['m1']);
   });
 
+  it('deduplicates within the same backup separately for each history type', () => {
+    const entry = { id: 'same', state: defaultState, time: 1, type: 'manual' };
+    expect(restoreEntries([entry, { ...entry, time: 2 }, { ...entry, type: 'auto' }])).toEqual({
+      restored: 2,
+      invalid: 0,
+      duplicates: 1
+    });
+    expect(entriesFor('manual')).toEqual([entry]);
+    expect(entriesFor('auto')).toEqual([{ ...entry, type: 'auto' }]);
+  });
+
   it('skips duplicates by id and reports them', () => {
     restoreEntries([{ id: 'm1', name: 'm', state: defaultState, time: 20, type: 'manual' }]);
     const result = restoreEntries([

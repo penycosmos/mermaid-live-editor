@@ -7,78 +7,44 @@ interface Serde {
   deserialize: (state: string) => string;
 }
 
-const base64Serde: Serde = {
-  serialize: (state: string): string => {
-    return toBase64(state, true);
-  },
-  deserialize: (state: string): string => {
-    return fromBase64(state);
-  }
-};
-
 export const pakoSerde: Serde = {
-  serialize: (state: string): string => {
-    const data = new TextEncoder().encode(state);
-    const compressed = deflate(data, { level: 9 });
-    return fromUint8Array(compressed, true);
-  },
-  deserialize: (state: string): string => {
-    const data = toUint8Array(state);
-    return inflate(data, { to: 'string' });
-  }
+  serialize: (state) =>
+    fromUint8Array(deflate(new TextEncoder().encode(state), { level: 9 }), true),
+  deserialize: (state) => inflate(toUint8Array(state), { to: 'string' })
 };
 
-export type SerdeType = 'base64' | 'pako';
-
-const serdes: Record<SerdeType, Serde> = {
-  base64: base64Serde,
+const serdes = {
+  base64: { serialize: (state: string) => toBase64(state, true), deserialize: fromBase64 },
   pako: pakoSerde
 };
+export type SerdeType = keyof typeof serdes;
 
-export const serializeState = (state: State, serde: SerdeType = 'pako'): string => {
-  if (!(serde in serdes)) {
-    throw new Error(`Unknown serde type: ${serde}`);
-  }
-  const json = JSON.stringify(state);
-  const serialized = serdes[serde].serialize(json);
-  return `${serde}:${serialized}`;
-};
+function codec(type: string): Serde {
+  if (type === 'pako' || type === 'base64') return serdes[type];
+  throw new Error(`Unknown serde type: ${type}`);
+}
+
+export const serializeState = (state: State, serde: SerdeType = 'pako'): string =>
+  `${serde}:${codec(serde).serialize(JSON.stringify(state))}`;
 
 export const deserializeState = (state: string): State => {
-  let type: SerdeType, serialized: string;
-  if (state.includes(':')) {
-    let tempType: string;
-    [tempType, serialized] = state.split(':');
-    if (tempType in serdes) {
-      type = tempType as SerdeType;
-    } else {
-      throw new Error(`Unknown serde type: ${tempType}`);
-    }
-  } else {
-    type = 'base64';
-    serialized = state;
-  }
-  const json = serdes[type].deserialize(serialized);
+  const [type, payload] = state.includes(':') ? state.split(':', 2) : ['base64', state];
+  const json = codec(type).deserialize(payload);
   const parsed: unknown = JSON.parse(json);
-  // Early share links stored config as an object instead of a JSON string.
-  if (
-    parsed &&
-    typeof parsed === 'object' &&
-    'mermaid' in parsed &&
-    parsed.mermaid &&
-    typeof parsed.mermaid === 'object' &&
-    !Array.isArray(parsed.mermaid)
-  ) {
-    parsed.mermaid = JSON.stringify(parsed.mermaid, undefined, 2);
-  }
   if (
     !parsed ||
     typeof parsed !== 'object' ||
     !('code' in parsed) ||
-    typeof parsed.code !== 'string' ||
-    ('mermaid' in parsed && typeof parsed.mermaid !== 'string')
-  ) {
+    typeof parsed.code !== 'string'
+  )
     throw new Error('图表数据格式无效');
+
+  // Early share links stored config as an object instead of a JSON string.
+  if ('mermaid' in parsed && typeof parsed.mermaid !== 'string') {
+    const config = parsed.mermaid;
+    if (!config || typeof config !== 'object' || Array.isArray(config))
+      throw new Error('图表数据格式无效');
+    parsed.mermaid = JSON.stringify(config, undefined, 2);
   }
   return parsed as State;
 };

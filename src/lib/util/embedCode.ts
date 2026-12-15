@@ -1,20 +1,9 @@
-import { defaultState } from '$/constants';
+import { defaultState, EMBED_IFRAME_SANDBOX } from '$/constants';
 import type { MermaidConfig } from 'mermaid';
-import { encodeEmbedParams, type EmbedMode } from './embed';
+import { encodeEmbedParams, type EmbedParams } from './embed';
 import { serializeState } from './serde';
 
-/**
- * Sandbox for embed iframes.
- *
- * `allow-same-origin` is required: without it the iframe gets an opaque origin and the
- * SvelteKit `/embed` app fails to boot. Isolation from editor `localStorage` is enforced
- * in `/embed` by never importing the state singleton (covered by e2e), not by opaque origin.
- * The sandbox still blocks top-navigation and other powerful features.
- *
- * Keep in sync with `IFRAME_SANDBOX` in `src/embed-loader.ts`.
- */
-export const EMBED_IFRAME_SANDBOX =
-  'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox';
+export { EMBED_IFRAME_SANDBOX };
 
 /** CSS length values safe to interpolate into HTML width/height attributes. */
 const SAFE_DIMENSION = /^(?:\d+(?:\.\d+)?(?:%|px|rem|em|vh|vw)?)$/i;
@@ -23,23 +12,13 @@ const SAFE_DIMENSION = /^(?:\d+(?:\.\d+)?(?:%|px|rem|em|vh|vw)?)$/i;
  * Options accepted by {@link buildEmbedUrls}.
  * Everything except `code` and `host` is optional and falls back to a sensible default.
  */
-export interface EmbedUrlOptions {
+export interface EmbedUrlOptions extends EmbedParams {
   /** The Mermaid diagram source. Required. */
   code: string;
   /** Base mermaid config carried into the hash state (already sanitized by the caller). */
   config?: MermaidConfig;
-  /** Show interactive controls (pan/zoom buttons + mode switcher). Default true. */
-  controls?: boolean;
-  /** Draw the dotted background. Default true. */
-  grid?: boolean;
   /** Origin (plus base path) that hosts the widget, e.g. http://localhost:3000. Required. */
   host: string;
-  /** Mermaid look: classic | handDrawn | neo. */
-  look?: string;
-  /** Widget chrome appearance: light | dark (independent of the diagram theme). */
-  mode?: EmbedMode;
-  /** Mermaid diagram theme, e.g. default | dark | neo | redux-dark. */
-  theme?: string;
 }
 
 /** Options accepted by {@link buildEmbedCode}: the URL options plus the snippet dimensions. */
@@ -86,15 +65,7 @@ export const buildEmbedUrls = (options: EmbedUrlOptions): EmbedUrls => {
   const grid = options.grid !== false;
 
   // Settings live in the query string (so they override the hash state).
-  const query = new URLSearchParams(
-    encodeEmbedParams({
-      controls: options.controls !== false,
-      grid,
-      look: options.look,
-      mode: options.mode,
-      theme: options.theme
-    })
-  );
+  const query = new URLSearchParams(encodeEmbedParams(options));
   // The web component carries code in its body, so its URL must also carry config.
   if (options.config && Object.keys(options.config).length > 0)
     query.set('config', JSON.stringify(options.config));
@@ -106,12 +77,8 @@ export const buildEmbedUrls = (options: EmbedUrlOptions): EmbedUrls => {
   // Full state for the pako hash (code + config) — used by the raw iframe and
   // keeps the editor "Edit" link faithful.
   const config: MermaidConfig = { ...options.config };
-  if (options.theme) {
-    config.theme = options.theme as MermaidConfig['theme'];
-  }
-  if (options.look) {
-    config.look = options.look as MermaidConfig['look'];
-  }
+  if (options.theme) config.theme = options.theme as MermaidConfig['theme'];
+  if (options.look) config.look = options.look as MermaidConfig['look'];
   const state = {
     ...defaultState,
     code: options.code,

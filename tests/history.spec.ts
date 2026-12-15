@@ -167,3 +167,27 @@ test.describe('本地历史', () => {
     await expect(page.locator('#historyList li:has(button)')).toHaveCount(1);
   });
 });
+
+test('已导出的历史可重复导入，保留配置并跳过重复记录', async ({ page }) => {
+  await page.goto('/edit');
+  await expect(page.locator('#view svg')).toBeVisible();
+  await page.getByRole('button', { name: '本地历史', exact: true }).click();
+  await page.locator('#saveHistory').click();
+  const pending = page.waitForEvent('download');
+  await page.locator('#downloadHistory').click();
+  const file = await pending;
+  expect(file.suggestedFilename()).toMatch(/^mermaid-history-.*\.json$/);
+  const original = await page.evaluate(() => localStorage.manualHistoryStore);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.locator('#clearHistory').click();
+  await expect(page.locator('#historyList')).toContainText('暂无收藏');
+  for (const count of [1, 0]) {
+    const chooser = page.waitForEvent('filechooser');
+    await page.locator('#uploadHistory').click();
+    await (await chooser).setFiles(await file.path());
+    await expect(
+      page.getByText(`已恢复 ${count} 条，重复 ${1 - count} 条，无效 0 条`)
+    ).toBeVisible();
+    expect(await page.evaluate(() => localStorage.manualHistoryStore)).toBe(original);
+  }
+});

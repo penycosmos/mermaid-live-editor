@@ -1,21 +1,12 @@
 <script lang="ts">
-  import { cn } from '$lib/utils.js';
-  import { Separator as SeparatorPrimitive } from 'bits-ui';
+  import { Separator } from 'bits-ui';
 
-  let {
-    ref = $bindable(null),
-    class: className,
-    orientation = 'horizontal',
-    ...restProps
-  }: SeparatorPrimitive.RootProps = $props();
+  let { orientation = 'horizontal' }: Pick<Separator.RootProps, 'orientation'> = $props();
 </script>
 
-<SeparatorPrimitive.Root
-  bind:ref
-  class={cn(
-    'shrink-0 rounded border',
-    orientation === 'horizontal' ? 'h-[1px] w-full' : 'min-h-6 w-[0px]',
-    className
-  )}
+<Separator.Root
   {orientation}
-  {...restProps} />
+  class={[
+    'shrink-0 rounded border',
+    orientation === 'horizontal' ? 'h-px w-full' : 'min-h-6 w-0'
+  ]} />

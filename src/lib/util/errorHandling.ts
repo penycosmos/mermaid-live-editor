@@ -28,21 +28,14 @@ export function replaceLineNumberInErrorMessage(
   errorMessage: string,
   realLineNumber: number
 ): string {
-  const regexParseError = /Parse error on line (\d+):/;
-  const regexLexError = /Lexical error on line (\d+)/;
   return errorMessage
-    .replace(regexParseError, `Parse error on line ${realLineNumber}:`)
-    .replace(regexLexError, `Lexical error on line ${realLineNumber}:`);
+    .replace(/Parse error on line \d+:/, `Parse error on line ${realLineNumber}:`)
+    .replace(/Lexical error on line \d+/, `Lexical error on line ${realLineNumber}:`);
 }
 
 export function extractErrorLineText(errorMessage: string): string {
-  const regex = /Error: Parse error on line \d+:\n(.+)\n+/;
-  const match = errorMessage.match(regex);
-  if (match) {
-    return match[1].replace(/^\.\.\./, '');
-  }
-
-  const regexLex = /Error: Lexical error on line \d+. Unrecognized text.\n(.+)\n-+/;
-  const matchLex = errorMessage.match(regexLex);
-  return matchLex ? matchLex[1].replace(/^\.\.\./, '') : '';
+  const match =
+    errorMessage.match(/Error: Parse error on line \d+:\n(.+)\n+/) ??
+    errorMessage.match(/Error: Lexical error on line \d+. Unrecognized text.\n(.+)\n-+/);
+  return match?.[1].replace(/^\.\.\./, '') ?? '';
 }

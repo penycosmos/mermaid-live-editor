@@ -137,3 +137,17 @@ for (const mobile of [false, true]) {
     });
   }
 }
+
+test('Monaco 高亮 C4 关键字、关系和中文参数', async ({ page }) => {
+  const code =
+    'C4Context\nPerson(用户, "用户")\nSystem_Ext(服务, "系统")\nRel_R(用户, 服务, "访问")';
+  const hash = Buffer.from(JSON.stringify({ code, mermaid: '{}' })).toString('base64url');
+  await page.goto(`/edit#${hash}`);
+  await page.getByRole('button', { name: '代码编辑', exact: true }).click();
+  const lines = page.locator('#editor .view-lines');
+  const token = (text: string) => lines.getByText(text, { exact: true }).first();
+  await expect(token('Person')).toHaveCSS('color', 'rgb(100, 150, 150)');
+  await expect(token('System_Ext')).toHaveCSS('color', 'rgb(100, 150, 150)');
+  await expect(token('Rel_R')).toHaveCSS('color', 'rgb(100, 150, 150)');
+  await expect(token('用户')).toHaveCSS('color', 'rgb(170, 133, 0)');
+});

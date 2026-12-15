@@ -19,27 +19,33 @@ export const initHandler = (): void => {
 };
 
 export const formatJSON = (data: unknown): string => JSON.stringify(data, undefined, 2);
+export function downloadFile(name: string, blob: Blob) {
+  const link = document.createElement('a');
+  const url = URL.createObjectURL(blob);
+  link.href = url;
+  link.download = name;
+  try {
+    link.click();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+
 export const copyToClipboard = async (text: string) => {
   try {
-    await navigator.clipboard.writeText(text);
+    return await navigator.clipboard.writeText(text);
   } catch {
-    fallbackCopyToClipboard(text);
+    // Fallback for contexts without Clipboard API access.
   }
-};
 
-function fallbackCopyToClipboard(text: string) {
   const textArea = document.createElement('textarea');
   textArea.value = text;
-  // Make the textarea out of viewport
-  textArea.style.position = 'fixed';
-  textArea.style.left = '-999999px';
-  textArea.style.top = '-999999px';
+  textArea.style.cssText = 'position:fixed;left:-999999px;top:-999999px';
   document.body.append(textArea);
 
-  textArea.focus();
-  textArea.select();
-
   try {
+    textArea.focus();
+    textArea.select();
     // The deprecated but widely supported method
     document.execCommand('copy');
   } catch (error) {
@@ -48,4 +54,4 @@ function fallbackCopyToClipboard(text: string) {
   } finally {
     textArea.remove();
   }
-}
+};

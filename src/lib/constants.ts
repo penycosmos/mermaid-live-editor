@@ -86,3 +86,14 @@ export const DIAGRAM_LABELS: Record<string, string> = {
   xychart: 'XY 图表',
   zenuml: 'ZenUML'
 };
+
+/**
+ * Sandbox for embed iframes.
+ *
+ * `allow-same-origin` is required: without it the iframe gets an opaque origin and the
+ * SvelteKit `/embed` app fails to boot. Isolation from editor `localStorage` is enforced
+ * in `/embed` by never importing the state singleton (covered by e2e), not by opaque origin.
+ * The sandbox still blocks top-navigation and other powerful features.
+ */
+export const EMBED_IFRAME_SANDBOX =
+  'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox';

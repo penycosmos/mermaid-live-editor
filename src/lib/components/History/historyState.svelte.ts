@@ -1,14 +1,17 @@
 import type { HistoryEntry, HistoryType, State } from '$lib/types';
-import { persisted, readJSON, type Persisted } from '$lib/util/persist.svelte';
+import { persisted, readJSON } from '$lib/util/persist.svelte';
 import { inputState } from '$lib/util/state.svelte';
+import { SvelteSet } from 'svelte/reactivity';
 
 import { v4 as uuidV4 } from 'uuid';
 
 const MAX_AUTO_HISTORY_LENGTH = 30;
 const AUTO_SAVE_INTERVAL = 60_000;
 
-const auto = persisted<HistoryEntry[]>('autoHistoryStore', []);
-const manual = persisted<HistoryEntry[]>('manualHistoryStore', []);
+const slots = {
+  auto: persisted<HistoryEntry[]>('autoHistoryStore', []),
+  manual: persisted<HistoryEntry[]>('manualHistoryStore', [])
+};
 const mode = persisted<HistoryType>('autoHistoryMode', 'manual');
 
 // Loader entries are in-memory, so a persisted 'loader' mode is empty after reload.
@@ -16,11 +19,11 @@ if (!['auto', 'manual'].includes(mode.value)) {
   mode.value = 'manual';
 }
 
-const slotFor = (m: HistoryType): Persisted<HistoryEntry[]> => (m === 'auto' ? auto : manual);
+const active = $derived(slots[mode.value]);
 
 export const historyState = {
   get entries(): HistoryEntry[] {
-    return slotFor(mode.value).value;
+    return active.value;
   },
   get mode(): HistoryType {
     return mode.value;
@@ -36,54 +39,40 @@ export const setMode = (next: HistoryType): void => {
 export const stateKey = (state: State): string =>
   JSON.stringify({ code: state.code, mermaid: state.mermaid });
 
-const createEntry = (state: State, type: 'auto' | 'manual'): HistoryEntry => ({
-  id: uuidV4(),
-  name: `图表 ${new Date().toLocaleString('zh-CN')}`,
-  state,
-  time: Date.now(),
-  type
-});
-
-// Returns true if added, false if it duplicated the most recent entry.
-const addEntry = (
-  slot: Persisted<HistoryEntry[]>,
-  state: State,
-  type: 'auto' | 'manual',
-  maxLength?: number
-): boolean => {
+// Only the newest entry participates in deduplication.
+const addEntry = (state: State, type: HistoryType): boolean => {
+  const slot = slots[type];
   const entries = slot.value;
-  if (entries.length > 0 && stateKey(entries[0].state) === stateKey(state)) {
-    return false;
-  }
-  const trimmed =
-    maxLength && entries.length >= maxLength ? entries.slice(0, maxLength - 1) : entries;
-  slot.value = [createEntry(state, type), ...trimmed];
-
+  if (entries.length && stateKey(entries[0].state) === stateKey(state)) return false;
+  const entry = {
+    id: uuidV4(),
+    name: `图表 ${new Date().toLocaleString('zh-CN')}`,
+    state,
+    time: Date.now(),
+    type
+  };
+  const previous = type === 'auto' ? entries.slice(0, MAX_AUTO_HISTORY_LENGTH - 1) : entries;
+  slot.value = [entry, ...previous];
   return true;
 };
 
-export const addManualEntry = (state: State): boolean => addEntry(manual, state, 'manual');
+export const addManualEntry = (state: State) => addEntry(state, 'manual');
+export const addAutoEntry = (state: State = $state.snapshot(inputState)) => addEntry(state, 'auto');
 
-export const addAutoEntry = (state: State): boolean =>
-  addEntry(auto, state, 'auto', MAX_AUTO_HISTORY_LENGTH);
-
-export const removeEntry = (id: string): void => {
-  const slot = slotFor(mode.value);
-  slot.value = slot.value.filter((entry) => entry.id !== id);
+export const removeEntry = (id: string) => {
+  active.value = active.value.filter((entry) => entry.id !== id);
 };
 
-export const renameEntry = (id: string, name: string): void => {
+export const renameEntry = (id: string, name: string) => {
   const trimmed = name.trim();
-  const slot = slotFor(mode.value);
-  if (!trimmed) {
-    return;
-  }
-  slot.value = slot.value.map((entry) => (entry.id === id ? { ...entry, name: trimmed } : entry));
+  if (!trimmed) return;
+  active.value = active.value.map((entry) =>
+    entry.id === id ? { ...entry, name: trimmed } : entry
+  );
 };
 
-export const clearActive = (): void => {
-  const slot = slotFor(mode.value);
-  slot.value = [];
+export const clearActive = () => {
+  active.value = [];
 };
 
 const validateEntry = (entry: unknown): entry is HistoryEntry => {
@@ -113,29 +102,22 @@ export const restoreEntries = (data: unknown): RestoreResult => {
   const invalid = data.length - valid.length;
   let restored = 0;
 
-  const slots: [HistoryType, Persisted<HistoryEntry[]>][] = [
-    ['auto', auto],
-    ['manual', manual]
-  ];
-  for (const [type, slot] of slots) {
+  for (const type of ['auto', 'manual'] as const) {
+    const slot = slots[type];
     const incoming = valid.filter((entry) => entry.type === type);
-    if (incoming.length === 0) {
-      continue;
+    if (!incoming.length) continue;
+    const ids = new SvelteSet(slot.value.map(({ id }) => id));
+    const entries = [...slot.value];
+    for (const entry of incoming) {
+      const id = entry.id || uuidV4();
+      if (ids.has(id)) continue;
+      ids.add(id);
+      entries.push({ ...entry, id });
+      restored++;
     }
-    const existingIDs = slot.value.map(({ id }) => id);
-    const fresh = incoming
-      .map((entry) => ({ ...entry, id: entry.id || uuidV4() }))
-      .filter(({ id }) => {
-        if (existingIDs.includes(id)) return false;
-        existingIDs.push(id);
-        return true;
-      });
-    restored += fresh.length;
-    slot.value = [...slot.value, ...fresh].sort((a, b) => b.time - a.time);
+    slot.value = entries.sort((a, b) => b.time - a.time);
   }
-
   const duplicates = valid.length - restored;
-
   return { restored, invalid, duplicates };
 };
 
@@ -145,26 +127,19 @@ const setIDs = (entries: HistoryEntry[]): HistoryEntry[] =>
 // One-time migration: re-reads localStorage so entries written by an older
 // version get ids, then persists and updates the reactive state.
 export const injectHistoryIDs = (): void => {
-  auto.value = setIDs(readJSON<HistoryEntry[]>('autoHistoryStore', []));
-  manual.value = setIDs(readJSON<HistoryEntry[]>('manualHistoryStore', []));
+  slots.auto.value = setIDs(readJSON<HistoryEntry[]>('autoHistoryStore', []));
+  slots.manual.value = setIDs(readJSON<HistoryEntry[]>('manualHistoryStore', []));
 };
 
 let autoSaveTimer: ReturnType<typeof setInterval> | undefined;
 
 // Idempotent; returns the stop function for use as a lifecycle cleanup.
 export const startAutoSave = (): (() => void) => {
-  if (autoSaveTimer === undefined) {
-    autoSaveTimer = setInterval(
-      () => addAutoEntry($state.snapshot(inputState)),
-      AUTO_SAVE_INTERVAL
-    );
-  }
+  autoSaveTimer ??= setInterval(() => addAutoEntry(), AUTO_SAVE_INTERVAL);
   return stopAutoSave;
 };
 
 export const stopAutoSave = (): void => {
-  if (autoSaveTimer !== undefined) {
-    clearInterval(autoSaveTimer);
-    autoSaveTimer = undefined;
-  }
+  clearInterval(autoSaveTimer);
+  autoSaveTimer = undefined;
 };

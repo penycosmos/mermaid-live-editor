@@ -1,44 +1,21 @@
-<script lang="ts" module>
-  import { getContext, setContext } from 'svelte';
-  import type { ToggleVariants } from '$lib/components/ui/toggle/index.js';
-  export function setToggleGroupCtx(props: ToggleVariants) {
-    setContext('toggleGroup', props);
-  }
+<script lang="ts" generics="T extends string">
+  import { ToggleGroup } from 'bits-ui';
+  import { toggleVariants } from '../toggle';
 
-  export function getToggleGroupCtx() {
-    return getContext<ToggleVariants>('toggleGroup');
-  }
+  let { value = $bindable(), options }: { value: T; options: Record<T, string> } = $props();
 </script>
 
-<script lang="ts">
-  import { ToggleGroup as ToggleGroupPrimitive } from 'bits-ui';
-  import { cn } from '$lib/utils.js';
-
-  let {
-    ref = $bindable(null),
-    value = $bindable(),
-    class: className,
-    size = 'default',
-    variant = 'default',
-    ...restProps
-  }: ToggleGroupPrimitive.RootProps & ToggleVariants = $props();
-
-  setToggleGroupCtx({
-    get variant() {
-      return variant;
-    },
-    get size() {
-      return size;
-    }
-  });
-</script>
-
-<!--
-Discriminated Unions + Destructing (required for bindable) do not
-get along, so we shut typescript up by casting `value` to `never`.
--->
-<ToggleGroupPrimitive.Root
-  bind:value={value as never}
-  bind:ref
-  class={cn('flex items-center justify-center gap-1', className)}
-  {...restProps} />
+<ToggleGroup.Root
+  type="single"
+  class="flex items-center justify-center gap-1"
+  {value}
+  onValueChange={(next) => {
+    // Clicking the selected choice must not clear the setting.
+    if (Object.hasOwn(options, next)) value = next as T;
+  }}>
+  {#each Object.entries(options) as [key, label] (key)}
+    <ToggleGroup.Item value={key} class={toggleVariants({ variant: 'outline' })}>
+      {label}
+    </ToggleGroup.Item>
+  {/each}
+</ToggleGroup.Root>
