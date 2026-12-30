@@ -3,7 +3,7 @@
   "name": "Mermaid 离线编辑器",
   "icons": [
     {
-      "src": "./favicon.svg",
+      "src": "./favicon.svg?v=tidal",
       "type": "image/svg+xml",
       "sizes": "any"
     }
@@ -12,7 +12,7 @@
   "background_color": "#f4f6f8",
   "display": "standalone",
   "scope": "/edit",
-  "theme_color": "#2d6a72",
+  "theme_color": "#103797",
   "description": "本地 Mermaid 图表工作台",
   "orientation": "natural"
 }
