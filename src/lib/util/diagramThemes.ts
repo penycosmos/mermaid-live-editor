@@ -14,6 +14,7 @@ interface ThemePreferences {
   light: DiagramThemeId | 'default';
   dark: DiagramThemeId | 'default';
   enabled: boolean;
+  manual?: true;
 }
 
 export const normalizeThemePreferences = (value: unknown): ThemePreferences => {
@@ -26,6 +27,7 @@ export const normalizeThemePreferences = (value: unknown): ThemePreferences => {
   return {
     dark: valid(saved.pending?.dark) ?? valid(saved.dark) ?? 'default',
     enabled: saved.enabled === true,
+    ...(saved.enabled === false && saved.manual === true && { manual: true as const }),
     light: valid(saved.pending?.light) ?? valid(saved.light) ?? 'default'
   };
 };

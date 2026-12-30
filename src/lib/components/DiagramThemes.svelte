@@ -29,7 +29,9 @@
         <div class="grid grid-cols-2 gap-2">
           {#each diagramThemes as theme (theme.id)}
             {@const colors = paletteColors(theme.id, appearance.id)}
-            {@const selected = themePreferences.current[appearance.id] === theme.id}
+            {@const selected =
+              themePreferences.current.enabled &&
+              themePreferences.current[appearance.id] === theme.id}
             <Button
               variant="outline"
               class={[
@@ -83,7 +85,7 @@
   </div>
   <p class="mt-5 text-[11px] leading-5 text-muted-foreground">
     {#if !themePreferences.current.enabled}
-      首次应用配色时会将当前图表备份到本地历史，再替换原有配色与自定义 CSS。
+      应用主题时会将当前图表备份到本地历史，再替换原有配色与自定义 CSS。
     {:else}
       配色由主题面板管理，图表代码中指定的业务颜色会保留。
     {/if}

@@ -27,6 +27,7 @@
     getCodeRevision,
     inputState,
     themePreferences,
+    useManualConfig,
     replaceInputState,
     replaceCode,
     updateCodeStore,
@@ -384,10 +385,24 @@
       <div
         class="flex h-full min-h-0 flex-col"
         style={panel === 'code' ? undefined : 'display: none'}>
-        {#if validatedState.current.editorMode === 'config' && themePreferences.current.enabled}
-          <p class="config-hint px-4 pt-3 text-[11px] text-muted-foreground">
-            配色由主题面板管理，其他渲染设置仍可在此调整。
-          </p>
+        {#if validatedState.current.editorMode === 'config'}
+          {@const manual = themePreferences.current.manual}
+          <div
+            class="config-hint flex items-center justify-between gap-2 px-4 pt-2 text-xs text-muted-foreground">
+            {#if manual}
+              已启用手动配色。
+            {:else if themePreferences.current.enabled}
+              主题会覆盖手动修改的配色。
+            {:else}
+              默认配色跟随明暗外观。
+            {/if}
+            <Button
+              variant="outline"
+              size="sm"
+              class="h-11 md:h-8"
+              onclick={manual ? () => showPanel('themes') : useManualConfig}
+              >{manual ? '选择主题' : '改用手动配置'}</Button>
+          </div>
         {/if}
         <div class="editor-body min-h-0 flex-1"><Editor {isMobile} /></div>
       </div>

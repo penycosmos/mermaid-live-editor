@@ -25,6 +25,28 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' });
 });
 
+test('未选过主题时可以手动保留默认色，重载后可重新选择主题', async ({ page }) => {
+  await page.goto('/edit');
+  await page.getByRole('button', { name: '代码编辑', exact: true }).click();
+  await page.getByRole('tab', { name: '渲染配置' }).click();
+  const theme = () =>
+    page.evaluate(() => JSON.parse(JSON.parse(localStorage.codeStore).mermaid).theme);
+  await expect.poll(theme).toBe('redux-color');
+  await page.getByRole('button', { name: '改用手动配置' }).click();
+  await page.getByRole('textbox', { name: 'Editor content', exact: true }).focus();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.insertText('{"theme":"default"}');
+  await expect.poll(theme).toBe('default');
+  await page.reload();
+  await expect(page.locator('#view svg')).toBeVisible();
+  await expect.poll(theme).toBe('default');
+  await page.getByRole('button', { name: '代码编辑', exact: true }).click();
+  await page.getByRole('button', { name: '选择主题' }).click();
+  await choose(page, '亮色', 'One');
+  await expect.poll(theme).toBe('base');
+});
+
 for (const layout of ['dagre', 'elk']) {
   test(`${layout}: 100 nodes adapt to both modes and retain authored colors`, async ({ page }) => {
     const code =

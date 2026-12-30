@@ -380,6 +380,7 @@ let manageAppearance = true;
 function managedConfig(config: MermaidConfig, diagramType: string | undefined): MermaidConfig {
   if (!diagramType || !manageAppearance) return config;
   const preferences = themePreferences.current;
+  if (preferences.manual) return config;
   if (preferences.enabled) {
     const mode = siteDark ? 'dark' : 'light';
     return resolveDiagramTheme(config, preferences[mode], mode, diagramType);
@@ -409,10 +410,14 @@ export const toggleDarkTheme = (dark: boolean, manage = true): void => {
   syncManagedTheme(untrack(() => validatedCurrent.diagramType));
 };
 
+export const useManualConfig = (): void => {
+  themePreferenceStore.value = { ...themePreferences.current, enabled: false, manual: true };
+};
+
 export const selectDiagramTheme = (mode: DiagramMode, id: DiagramThemeId): void => {
   const prefs = themePreferences.current;
   if (!prefs.enabled) addAutoEntry();
-  themePreferenceStore.value = { ...prefs, enabled: true, [mode]: id };
+  themePreferenceStore.value = { light: prefs.light, dark: prefs.dark, enabled: true, [mode]: id };
   toggleDarkTheme(mode === 'dark');
 };
 

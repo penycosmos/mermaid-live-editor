@@ -8,6 +8,7 @@ import {
   toggleDarkTheme,
   updateCode,
   updateConfig,
+  useManualConfig,
   validatedState
 } from './state.svelte';
 
@@ -22,6 +23,19 @@ const settled = () =>
 const config = () => JSON.parse(inputState.mermaid);
 
 describe('主题配色应用', () => {
+  it('未选择卡片时能从默认跟随切换为手动配色', async () => {
+    toggleDarkTheme(false);
+    replaceInputState({ ...defaultState, mermaid: '{"theme":"default"}' });
+    await settled();
+    expect(config().theme).toBe('redux-color');
+    useManualConfig();
+    updateConfig('{"theme":"default"}');
+    await settled();
+    toggleDarkTheme(true);
+    await settled();
+    expect(config().theme).toBe('default');
+  });
+
   it('选择卡片后立即更新配色并保留布局', async () => {
     toggleDarkTheme(false);
     replaceInputState({
@@ -46,6 +60,31 @@ describe('主题配色应用', () => {
     await settled();
     expect(config().themeCSS).toContain('sibling-index()');
     expect(JSON.parse(localStorage.getItem('diagramThemePreferences') ?? '{}').light).toBe('soft');
+  });
+
+  it('手动模式保留当前配置和默认色，重新选择主题恢复托管', async () => {
+    replaceInputState({ ...defaultState });
+    await settled();
+    selectDiagramTheme('light', 'one');
+    await settled();
+    const original = inputState.mermaid;
+    useManualConfig();
+    expect(inputState.mermaid).toBe(original);
+    expect(themePreferences.current).toMatchObject({ manual: true, enabled: false });
+    const custom = '{"theme":"redux-color","themeCSS":"custom","layout":"elk"}';
+    updateConfig(custom);
+    await settled();
+    toggleDarkTheme(true);
+    await settled();
+    expect(inputState.mermaid).toBe(custom);
+    selectDiagramTheme('dark', 'soft');
+    await settled();
+    expect(themePreferences.current).toMatchObject({ enabled: true, light: 'one', dark: 'soft' });
+    expect(themePreferences.current.manual).toBeUndefined();
+    const history = JSON.parse(localStorage.getItem('autoHistoryStore') ?? '[]');
+    expect(history[0].state).toMatchObject({ code: inputState.code, mermaid: custom });
+    expect(config()).toMatchObject({ theme: 'redux-dark-color', layout: 'elk' });
+    expect(config().themeCSS).not.toBe('custom');
   });
 
   it('编辑或替换图表时只沿用已应用的配色', async () => {
