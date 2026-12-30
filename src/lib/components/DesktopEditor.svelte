@@ -46,7 +46,8 @@
       glyphMargin: false,
       lineNumbersMinChars: 4,
       minimap: { enabled: false },
-      overviewRulerLanes: 0
+      overviewRulerLanes: 0,
+      scrollbar: { horizontalSliderSize: 6, verticalSliderSize: 6 }
     });
 
     editor.onDidChangeModelContent(({ isFlush }) => {

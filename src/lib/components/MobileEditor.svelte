@@ -12,7 +12,7 @@
   import { mode } from 'mode-watcher';
   import { onMount, untrack } from 'svelte';
 
-  let editorView: EditorView | undefined;
+  let editorView = $state.raw<EditorView>();
   let editorContainer: HTMLDivElement;
   let currentText = '';
   let activeMode = inputState.editorMode ?? 'code';
@@ -79,4 +79,4 @@
   });
 </script>
 
-<div bind:this={editorContainer} class="size-full"></div>
+<div bind:this={editorContainer} class="min-h-0 flex-1"></div>

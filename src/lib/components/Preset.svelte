@@ -64,7 +64,7 @@
           {index === 0 ? '常用图表' : '更多类型'}
         </h3>{/if}
       {@const label = sampleLabels[name] ?? name}
-      <div class="group flex items-center rounded-lg hover:bg-muted">
+      <div class="flex items-center">
         <button
           class="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2.5 text-left text-xs"
           onclick={() => replaceCode(samples[name][0].code)}

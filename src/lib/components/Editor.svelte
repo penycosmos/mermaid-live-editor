@@ -21,15 +21,15 @@
     <p role="alert" class="px-4 text-xs text-destructive">编辑器加载失败，请重新打开页面。</p>
   {/await}
   {#if validatedState.current.error}
-    <div
-      class="shrink-0 border-t border-destructive/20 bg-destructive/5 text-xs"
+    <output
+      class="block max-h-[min(46%,11rem)] shrink-0 overflow-auto border-t border-destructive/20 bg-destructive/5 px-4 py-2 text-xs"
+      name="mermaid-error"
+      for="editor"
       data-testid={TID.errorContainer}>
-      <p class="px-4 pt-3 font-semibold text-destructive">
+      <span class="block pb-1 font-semibold text-destructive">
         {validatedState.current.editorMode === 'config' ? '配置格式有误' : '图表语法有误'}
-      </p>
-      <output class="block max-h-36 overflow-auto p-4 pt-2" name="mermaid-error" for="editor"
-        ><pre
-          class="break-words whitespace-pre-wrap">{validatedState.current.error.toString()}</pre></output>
-    </div>
+      </span>
+      <pre class="break-words whitespace-pre-wrap">{validatedState.current.error.toString()}</pre>
+    </output>
   {/if}
 </div>
