@@ -100,15 +100,22 @@ test('readonly link, exports and both embed formats retain the selected appearan
   expect(expected.fills[0]).toBe(expected.fills[2]);
   expect(expected.fills[3]).toBe(expected.fills[4]);
   expect(expected.fills[0]).not.toBe(expected.fills[3]);
-  const opened = page.waitForEvent('popup');
-  await page.getByRole('link', { name: '全屏查看' }).click();
-  const viewer = await opened;
+  const originalUrl = page.url();
+  await page.getByRole('button', { name: '全屏查看' }).click();
+  await expect(page.locator('.workspace-header')).toBeHidden();
+  await expect(page).toHaveURL(originalUrl);
+  expect(context.pages()).toEqual([page]);
+  expect((await colors(page)).fills).toEqual(expected.fills);
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: '本地链接与嵌入', exact: true }).click();
+  const shared = new URL(await page.getByRole('dialog').locator('input[type="url"]').inputValue());
+  const viewer = await context.newPage();
+  await viewer.goto(`/view${shared.hash}`);
   await expect.poll(async () => (await colors(viewer)).fills).toEqual(expected.fills);
   await expect(viewer.locator(`#view ${openArrowSelector}`).first()).toHaveCSS('fill', 'none');
   await viewer.close();
 
-  await page.getByRole('button', { name: '本地链接与嵌入', exact: true }).click();
-  const shared = new URL(await page.getByRole('dialog').locator('input[type="url"]').inputValue());
   expect(JSON.parse(deserializeState(shared.hash.slice(1)).mermaid).theme).toBe('redux-dark-color');
   await expect(page.getByRole('combobox', { name: '图表主题', exact: true })).toHaveValue(
     'redux-dark-color'
@@ -234,10 +241,10 @@ test('点击卡片立即换色，跟随系统时选同色系保留跟随，跨�
 
   await choose(page, '亮色', 'Solarized');
   await expect(view).toHaveCSS('background-color', 'rgb(253, 246, 227)');
-  await expect(toggle).toHaveAttribute('title', /当前为跟随系统/);
+  await expect(toggle).toHaveAccessibleName(/当前为跟随系统/);
   await choose(page, '暗色', 'Catppuccin');
   await expect(view).toHaveCSS('background-color', 'rgb(30, 30, 46)');
-  await expect(toggle).toHaveAttribute('title', /当前为深色主题/);
+  await expect(toggle).toHaveAccessibleName(/当前为深色主题/);
   await choose(page, '暗色', 'One');
   await expect(view).toHaveCSS('background-color', 'rgb(40, 44, 52)');
 
@@ -246,7 +253,7 @@ test('点击卡片立即换色，跟随系统时选同色系保留跟随，跨�
   await toggle.click();
   await expect(view).toHaveCSS('background-color', 'rgb(253, 246, 227)');
   await toggle.click();
-  await expect(toggle).toHaveAttribute('title', /当前为跟随系统/);
+  await expect(toggle).toHaveAccessibleName(/当前为跟随系统/);
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(view).toHaveCSS('background-color', 'rgb(40, 44, 52)');
 });

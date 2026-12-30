@@ -35,6 +35,45 @@ test.describe('本地历史', () => {
     await page.goto('/edit');
   });
 
+  test('编辑与历史操作收进标题行，图标提示可读', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.getByRole('button', { name: '代码编辑', exact: true }).click();
+    const tabs = page.locator('.editor-heading [role=tab]');
+    await expect(tabs).toHaveCount(2);
+    for (const tab of await tabs.all()) {
+      await expect(tab).toHaveCSS('width', '72px');
+      await expect(tab).toHaveCSS('height', '32px');
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(tabs.first()).toHaveCSS('height', '44px');
+    await openHistory(page);
+    await page.locator('#saveHistory').click();
+    await expect(page.locator('#downloadHistory')).toBeVisible();
+    await expect(page.locator('.history-heading')).toHaveCSS('height', '56px');
+    const icons = page.locator(
+      '.history-tabs button, .history-tools button, .brand-actions button'
+    );
+    await expect(icons).toHaveCount(12);
+    const labels: Record<string, string> = {
+      新建图表: '新建',
+      打开文件: '打开',
+      本地链接与嵌入: '链接'
+    };
+    for (const button of await icons.all()) {
+      await expect(button).toHaveText('');
+      await expect(button.locator('svg')).toBeVisible();
+      const name = (await button.getAttribute('aria-label')) ?? '';
+      await button.hover();
+      await expect(
+        page.getByRole('tooltip', {
+          name: labels[name] ?? name,
+          exact: true
+        })
+      ).toBeVisible();
+    }
+  });
+
   test('loads Saved and Timeline history from localStorage and restores entries', async ({
     page
   }) => {
@@ -190,4 +229,32 @@ test('已导出的历史可重复导入，保留配置并跳过重复记录', as
     ).toBeVisible();
     expect(await page.evaluate(() => localStorage.manualHistoryStore)).toBe(original);
   }
+});
+
+test.describe('触控横竖屏切换', () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 844, height: 390 } });
+
+  test('关闭导出后旋转，历史面板继续匹配工作区', async ({ page }) => {
+    await page.goto('/edit');
+    await page.getByRole('button', { name: '本地历史', exact: true }).tap();
+    const panel = page.locator('.panel-drawer');
+    await expect(panel).toHaveClass(/panel-desktop/);
+    await page.getByRole('button', { name: '导出', exact: true }).tap();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: '关闭', exact: true }).tap();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('body')).not.toHaveCSS('pointer-events', 'none');
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    await expect(panel).toHaveClass(/panel-mobile/);
+    await expect(panel).toHaveCSS('width', '378px');
+    const save = page.locator('#saveHistory');
+    await save.tap();
+    await expect(page.locator('#historyList li:has(button)')).toHaveCount(1);
+    await page.getByRole('button', { name: '收起侧栏' }).tap();
+    await expect(panel).toBeHidden();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(panel).toHaveClass(/panel-desktop/);
+  });
 });

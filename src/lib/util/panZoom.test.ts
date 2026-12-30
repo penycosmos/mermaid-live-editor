@@ -142,6 +142,21 @@ afterEach(() => {
 });
 
 describe('viewport notifications', () => {
+  it('浮动工具栏只影响适应画布的位置，保留手动视口', () => {
+    state.destroy();
+    state = new PanZoomState(64);
+    state.updateElement(svg, { pan: { x: 15, y: 30 }, zoom: 2 });
+    expect(instance.getPan()).toEqual({ x: 15, y: 30 });
+    expect(instance.getZoom()).toBe(2);
+    state.reset();
+    expect(instance.getPan()).toEqual({ x: 0, y: -32 });
+    expect(instance.getZoom()).toBe(0.875);
+    instance.getSizes = () => ({ width: 400, height: 300 });
+    state.reset();
+    expect(instance.getPan()).toEqual({ x: 0, y: -32 });
+    expect(instance.getZoom()).toBeCloseTo(0.76);
+  });
+
   it('publishes the latest pan and zoom only once per SVG commit', () => {
     const changed = vi.fn();
     state.onPanZoomChange = changed;
