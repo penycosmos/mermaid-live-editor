@@ -19,7 +19,11 @@ const alwaysFullReload = {
 export default defineConfig({
   plugins: [tailwindcss(), sveltekit(), alwaysFullReload, devtoolsJson()],
   envPrefix: 'MERMAID_',
-  server: { port: 3000, host: true },
+  server: {
+    port: 3000,
+    host: true,
+    allowedHosts: ['.trycloudflare.com']
+  },
   preview: { port: 3000, host: true },
   // 在 Vite 的资源管线里处理本地 Worker URL，避免预打包把 ?url 当作文件名。
   optimizeDeps: {
