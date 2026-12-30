@@ -6,7 +6,10 @@
   import dayjs from 'dayjs';
   import dayjsRelativeTime from 'dayjs/plugin/relativeTime';
   import 'dayjs/locale/zh-cn';
-  import { Trash2, Pencil, RotateCcw, ExternalLink } from 'lucide-svelte';
+  import Trash2 from 'lucide-svelte/icons/trash-2';
+  import Pencil from 'lucide-svelte/icons/pencil';
+  import RotateCcw from 'lucide-svelte/icons/rotate-ccw';
+  import ExternalLink from 'lucide-svelte/icons/external-link';
   import { Button } from '../ui/button';
   import { Separator } from '../ui/separator';
   import { addAutoEntry, historyState, removeEntry, renameEntry } from './historyState.svelte';

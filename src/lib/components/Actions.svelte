@@ -12,7 +12,12 @@
   import { notify } from '$/util/notify';
   import { toBase64 } from 'js-base64';
   import dayjs from 'dayjs';
-  import { Download, Copy, Image as ImageIcon, FileImage, Minus, Plus } from 'lucide-svelte';
+  import Download from 'lucide-svelte/icons/download';
+  import Copy from 'lucide-svelte/icons/copy';
+  import ImageIcon from 'lucide-svelte/icons/image';
+  import FileImage from 'lucide-svelte/icons/file-image';
+  import Minus from 'lucide-svelte/icons/minus';
+  import Plus from 'lucide-svelte/icons/plus';
 
   let { getDiagram, tipOffset }: { getDiagram: View['getExportDiagram']; tipOffset: number } =
     $props();

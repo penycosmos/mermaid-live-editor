@@ -1,7 +1,12 @@
 <script lang="ts">
   import { Toaster as Sonner, type ToasterProps as SonnerProps } from 'svelte-sonner';
   import { mode } from 'mode-watcher';
-  import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, X } from 'lucide-svelte';
+  import CircleAlert from 'lucide-svelte/icons/circle-alert';
+  import CircleCheck from 'lucide-svelte/icons/circle-check';
+  import Info from 'lucide-svelte/icons/info';
+  import LoaderCircle from 'lucide-svelte/icons/loader-circle';
+  import TriangleAlert from 'lucide-svelte/icons/triangle-alert';
+  import X from 'lucide-svelte/icons/x';
 
   let restProps: SonnerProps = $props();
 </script>

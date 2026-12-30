@@ -39,19 +39,17 @@
   import { onDestroy, onMount, tick } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { MediaQuery } from 'svelte/reactivity';
-  import {
-    Code2,
-    Palette,
-    LayoutTemplate,
-    History as HistoryIcon,
-    FolderOpen,
-    FilePlus2,
-    Save,
-    X,
-    ShieldCheck,
-    Check,
-    AlertCircle
-  } from 'lucide-svelte';
+  import Code2 from 'lucide-svelte/icons/code-2';
+  import Palette from 'lucide-svelte/icons/palette';
+  import LayoutTemplate from 'lucide-svelte/icons/layout-template';
+  import HistoryIcon from 'lucide-svelte/icons/history';
+  import FolderOpen from 'lucide-svelte/icons/folder-open';
+  import FilePlus2 from 'lucide-svelte/icons/file-plus-2';
+  import Save from 'lucide-svelte/icons/save';
+  import X from 'lucide-svelte/icons/x';
+  import ShieldCheck from 'lucide-svelte/icons/shield-check';
+  import Check from 'lucide-svelte/icons/check';
+  import AlertCircle from 'lucide-svelte/icons/alert-circle';
 
   const nextModes = { system: 'dark', dark: 'light', light: 'system' } as const;
   const modeNames = { system: '跟随系统', dark: '深色主题', light: '浅色主题' };

@@ -3,7 +3,12 @@
   import { snapshotForSave } from '$lib/util/state.svelte';
   import { downloadFile } from '$lib/util/util';
   import dayjs from 'dayjs';
-  import { Bookmark, Download, History, Save, Trash2, Upload } from 'lucide-svelte';
+  import Bookmark from 'lucide-svelte/icons/bookmark';
+  import Download from 'lucide-svelte/icons/download';
+  import History from 'lucide-svelte/icons/history';
+  import Save from 'lucide-svelte/icons/save';
+  import Trash2 from 'lucide-svelte/icons/trash-2';
+  import Upload from 'lucide-svelte/icons/upload';
   import * as Tooltip from '../ui/tooltip';
   import {
     addManualEntry,

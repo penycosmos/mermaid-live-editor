@@ -6,7 +6,9 @@
   import WheelMode from './WheelMode.svelte';
   import type { PanZoomState } from '$/util/panZoom';
   import FocusToggle from './FocusToggle.svelte';
-  import { Scan, ZoomIn, ZoomOut } from 'lucide-svelte';
+  import Scan from 'lucide-svelte/icons/scan';
+  import ZoomIn from 'lucide-svelte/icons/zoom-in';
+  import ZoomOut from 'lucide-svelte/icons/zoom-out';
 
   const tools = [
     { action: 'reset', label: '适应画布', icon: Scan },

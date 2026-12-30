@@ -3,7 +3,9 @@
   import { paletteColors, diagramThemes, paletteNodeColor } from '$/util/diagramThemes';
   import { selectDiagramTheme, themePreferences } from '$/util/state.svelte';
   import { mode, setMode } from 'mode-watcher';
-  import { Check, Moon, Sun } from 'lucide-svelte';
+  import Check from 'lucide-svelte/icons/check';
+  import Moon from 'lucide-svelte/icons/moon';
+  import Sun from 'lucide-svelte/icons/sun';
 
   const modes = [
     { id: 'light', name: '亮色主题', icon: Sun },

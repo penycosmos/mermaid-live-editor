@@ -3,7 +3,8 @@
   import { notify } from '$/util/notify';
   import { prefersReducedMotion } from 'svelte/motion';
   import { scale } from 'svelte/transition';
-  import { Check as CheckIcon, Copy as CopyIcon } from 'lucide-svelte';
+  import CheckIcon from 'lucide-svelte/icons/check';
+  import CopyIcon from 'lucide-svelte/icons/copy';
 
   let { onclick, label = '复制' }: { onclick: () => Promise<void>; label?: string } = $props();
 

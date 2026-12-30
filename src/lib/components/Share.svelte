@@ -12,7 +12,8 @@
   import { refreshLinks, urls, validatedState } from '$/util/state.svelte';
   import { copyToClipboard } from '$/util/util';
   import { base } from '$app/paths';
-  import { ChevronDown, Link2 } from 'lucide-svelte';
+  import ChevronDown from 'lucide-svelte/icons/chevron-down';
+  import Link2 from 'lucide-svelte/icons/link-2';
   import CopyButton from './CopyButton.svelte';
 
   let { tipOffset }: { tipOffset: number } = $props();

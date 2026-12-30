@@ -1,7 +1,8 @@
 <script lang="ts">
   import { buttonVariants } from '$/components/ui/button';
   import * as Tooltip from '$/components/ui/tooltip';
-  import { Maximize2, Minimize2 } from 'lucide-svelte';
+  import Maximize2 from 'lucide-svelte/icons/maximize-2';
+  import Minimize2 from 'lucide-svelte/icons/minimize-2';
   import { tick } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
 

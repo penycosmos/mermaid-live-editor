@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getSampleDiagrams, sampleLabels, type SampleExample } from '$/util/mermaid';
   import { replaceCode } from '$/util/state.svelte';
-  import { ChevronRight } from 'lucide-svelte';
+  import ChevronRight from 'lucide-svelte/icons/chevron-right';
 
   const extras: Record<string, SampleExample[]> = {
     ZenUML: [

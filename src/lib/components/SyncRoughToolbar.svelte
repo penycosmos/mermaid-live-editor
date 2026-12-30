@@ -2,7 +2,8 @@
   import { Toggle } from 'bits-ui';
   import * as Tooltip from '$/components/ui/tooltip';
   import { defaultState, inputState, updateCodeStore } from '$/util/state.svelte';
-  import { Grid3x3, PenLine } from 'lucide-svelte';
+  import Grid3x3 from 'lucide-svelte/icons/grid-3x3';
+  import PenLine from 'lucide-svelte/icons/pen-line';
 
   let { tipOffset }: { tipOffset: number } = $props();
 
