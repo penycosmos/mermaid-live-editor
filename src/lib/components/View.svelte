@@ -24,6 +24,17 @@
   }: { panZoomState?: PanZoomState; shouldShowGrid?: boolean; onFrame?: () => void } = $props();
   let container: HTMLDivElement;
   let background = $state<string>();
+  // Normalize CSS colors so transparent, #0000 and rgba(..., 0) share the board grid.
+  const hasBackground = $derived.by(() => {
+    if (!background) return false;
+    const style = document.createElement('span').style;
+    style.color = background;
+    return (
+      !!style.color &&
+      style.color !== 'transparent' &&
+      !/^rgba\(.+, 0\)$| \/ 0\)$/.test(style.color)
+    );
+  });
   let error = $state(false);
   let diagram: Awaited<ReturnType<typeof renderAndPlaceDiagram>>;
   interface Displayed {
@@ -207,7 +218,9 @@
 
 <div
   id="view"
+  class:has-background={hasBackground}
   style:background-color={background}
+  style:--diagram-background={background}
   class={['h-full w-full', shouldShowGrid && `grid-bg-${mode.current}`, error && 'opacity-50']}>
   <div id="container" bind:this={container} class="h-full overflow-auto"></div>
 </div>

@@ -37,6 +37,8 @@ export class PanZoomState {
   private isDirty = false;
   private readonly resizeObserver = new ResizeObserver(() => this.resize());
 
+  constructor(private readonly dockInset = 0) {}
+
   public isPanEnabled = true;
   public onPanZoomChange?: (pan: Point, zoom: number) => void;
 
@@ -404,9 +406,13 @@ export class PanZoomState {
 
   public reset() {
     this.finishInteraction();
-    this.pzoom?.reset();
-    // Zoom out a bit to avoid overlap with the toolbar
-    this.pzoom?.zoom(0.875);
+    if (!this.pzoom) return;
+    this.pzoom.reset();
+    // Only auto-fit keeps the diagram clear of the floating toolbar.
+    const height = this.pzoom.getSizes().height;
+    const zoom = this.dockInset ? Math.min(0.875, 1 - (this.dockInset + 8) / height) : 0.875;
+    this.pzoom.zoom(Math.max(MIN_ZOOM, zoom));
+    if (this.dockInset) this.pzoom.panBy({ x: 0, y: -Math.min(this.dockInset / 2, height * 0.4) });
     this.isDirty = false;
   }
 }

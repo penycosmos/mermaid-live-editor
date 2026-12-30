@@ -7,6 +7,7 @@
   import { diagramColors } from '$/util/diagramThemes';
   import { onMount } from 'svelte';
   onMount(initHandler);
+  let ready = $state(false);
   const config = $derived(silentlySanitizeConfig(validatedState.current.mermaid));
   const background = $derived(
     config.themeVariables?.background ??
@@ -18,4 +19,6 @@
   <meta name="robots" content="noindex" />
 </svelte:head>
 
-<div class="h-full" style:background-color={background}><View shouldShowGrid={false} /></div>
+<div class="h-full" class:t-page={ready} style:background-color={background}>
+  <View shouldShowGrid={false} onFrame={() => (ready = true)} />
+</div>

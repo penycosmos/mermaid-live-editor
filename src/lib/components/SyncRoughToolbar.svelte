@@ -1,10 +1,10 @@
 <script lang="ts">
-  import FloatingToolbar from '$/components/FloatingToolbar.svelte';
   import { Toggle } from 'bits-ui';
-  import { toggleVariants } from '$/components/ui/toggle';
   import * as Tooltip from '$/components/ui/tooltip';
   import { defaultState, inputState, updateCodeStore } from '$/util/state.svelte';
   import { Grid3x3, PenLine } from 'lucide-svelte';
+
+  let { tipOffset }: { tipOffset: number } = $props();
 
   if (inputState.grid === undefined) {
     // Handle cases where old states were saved without grid option
@@ -16,24 +16,20 @@
   ] as const;
 </script>
 
-<FloatingToolbar>
-  {#each toggles as { key, label, icon: Icon } (key)}
-    <Tooltip.Root>
-      <Tooltip.Trigger>
-        {#snippet child({ props })}
-          <Toggle.Root
-            {...props}
-            bind:pressed={
-              () => inputState[key] ?? defaultState[key],
-              (value) => updateCodeStore({ [key]: value })
-            }
-            class={toggleVariants({ size: 'sm' })}
-            aria-label={label}>
-            <Icon />
-          </Toggle.Root>
-        {/snippet}
-      </Tooltip.Trigger>
-      <Tooltip.Content>{label}</Tooltip.Content>
-    </Tooltip.Root>
-  {/each}
-</FloatingToolbar>
+{#each toggles as { key, label, icon: Icon } (key)}
+  <Tooltip.Root>
+    <Tooltip.Trigger>
+      {#snippet child({ props })}
+        <Toggle.Root
+          {...props}
+          bind:pressed={
+            () => inputState[key] ?? defaultState[key], (value) => updateCodeStore({ [key]: value })
+          }
+          aria-label={label}>
+          <Icon />
+        </Toggle.Root>
+      {/snippet}
+    </Tooltip.Trigger>
+    <Tooltip.Content strategy="fixed" sideOffset={tipOffset}>{label}</Tooltip.Content>
+  </Tooltip.Root>
+{/each}

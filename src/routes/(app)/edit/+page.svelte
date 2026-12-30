@@ -1,20 +1,26 @@
 <script lang="ts">
+  import { asset } from '$app/paths';
   import Actions from '$/components/Actions.svelte';
+  import GlassLens from '$/components/GlassLens.svelte';
   import Editor from '$/components/Editor.svelte';
   import DiagramContextMenu from '$/components/DiagramContextMenu.svelte';
   import DiagramThemes from '$/components/DiagramThemes.svelte';
   import History from '$/components/History/History.svelte';
+  import HistoryTools from '$/components/History/HistoryTools.svelte';
   import { addAutoEntry, startAutoSave } from '$/components/History/historyState.svelte';
   import Preset from '$/components/Preset.svelte';
   import Share from '$/components/Share.svelte';
   import ThemeIcon from '$/components/ThemeIcon.svelte';
   import View from '$/components/View.svelte';
   import PanZoomToolbar from '$/components/PanZoomToolbar.svelte';
+  import WheelMode from '$/components/WheelMode.svelte';
+  import * as Tooltip from '$/components/ui/tooltip';
   import SyncRoughToolbar from '$/components/SyncRoughToolbar.svelte';
-  import { Button } from '$/components/ui/button';
+  import { Button, buttonVariants } from '$/components/ui/button';
   import { PaneGroup, Pane, PaneResizer } from 'paneforge';
   import { DIAGRAM_LABELS, TID } from '$/constants';
   import { detectDiagramType } from '$/util/mermaid';
+  import { panelScrollbars } from '$/util/panelScrollbars';
   import { PanZoomState } from '$/util/panZoom';
   import {
     defaultState,
@@ -24,14 +30,14 @@
     replaceInputState,
     replaceCode,
     updateCodeStore,
-    refreshLinks,
-    urls,
     validatedState
   } from '$/util/state.svelte';
   import { downloadFile, initHandler } from '$/util/util';
   import { notify } from '$/util/notify';
   import { userPrefersMode, setMode } from 'mode-watcher';
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
+  import { prefersReducedMotion } from 'svelte/motion';
+  import { MediaQuery } from 'svelte/reactivity';
   import {
     Code2,
     Palette,
@@ -41,7 +47,7 @@
     FilePlus2,
     Save,
     X,
-    Workflow,
+    ShieldCheck,
     Check,
     AlertCircle
   } from 'lucide-svelte';
@@ -49,18 +55,50 @@
   const nextModes = { system: 'dark', dark: 'light', light: 'system' } as const;
   const modeNames = { system: '跟随系统', dark: '深色主题', light: '浅色主题' };
   const nextMode = $derived(nextModes[userPrefersMode.current]);
+  const themeHint = $derived(
+    `当前为${modeNames[userPrefersMode.current]}，切换为${modeNames[nextMode]}`
+  );
 
   type Panel = (typeof panels)[number]['id'];
   let panel = $state<Panel | null>(null);
+  let panelOpen = $state(false);
+  let panelSize = $state(30);
   let editorOpened = $state(false);
-  $effect(() => {
-    if (panel === 'code') editorOpened = true;
-  });
-  let width = $state(1200);
-  const isMobile = $derived(width < 768);
-  let canvasWidth = $state(0);
-  const compactDock = $derived(canvasWidth < 416);
-  const panelStyle = $derived(panel ? undefined : 'display: none');
+  const showPanel = (id: Panel) => {
+    panel = id;
+    panelOpen = true;
+    if (id === 'code') editorOpened = true;
+  };
+  const closePanel = () => {
+    document.querySelector<HTMLButtonElement>('.rail-button[aria-pressed="true"]')?.focus();
+    panelOpen = false;
+  };
+  // After a modal closes, rotation may only emit resize for an intermediate viewport.
+  const compactLayout = new MediaQuery('(width < 48rem)');
+  const isMobile = $derived(compactLayout.current);
+  // On narrow screens allow room for the filename and the footer readouts.
+  const tipOffset = $derived(isMobile ? 34 : 4);
+  const dockTipOffset = $derived(isMobile ? 64 : 4);
+  let folded = $state(false);
+  let focusView = $state(false);
+  const toggleHeader = (event: MouseEvent) => {
+    folded = !folded;
+    if (prefersReducedMotion.current || !(event.currentTarget instanceof HTMLElement)) return;
+    event.currentTarget.animate([{ scale: 0.86 }, { scale: 1.08, offset: 0.55 }, { scale: 1 }], {
+      duration: 360,
+      easing: 'ease-out'
+    });
+  };
+  const toggleFocus = async (button: HTMLElement) => {
+    focusView = !focusView;
+    if (focusView) return;
+    await tick();
+    if (isMobile && panelOpen) {
+      document.querySelector<HTMLButtonElement>('.rail-button[aria-pressed="true"]')?.focus();
+    } else {
+      button.focus({ preventScroll: true });
+    }
+  };
   let fileInput: HTMLInputElement;
   let fileReadId = 0;
   const defaultName = '未命名图表.mmd';
@@ -69,12 +107,12 @@
   let actions: Actions;
   const panZoomState = new PanZoomState();
   const panels = [
-    { id: 'code', title: '代码编辑', label: '代码', icon: Code2 },
-    { id: 'templates', title: '图表模板', label: '模板', icon: LayoutTemplate },
-    { id: 'themes', title: '图表主题', label: '主题', icon: Palette },
-    { id: 'history', title: '本地历史', label: '历史', icon: HistoryIcon }
+    { id: 'code', title: '代码编辑', icon: Code2 },
+    { id: 'templates', title: '图表模板', icon: LayoutTemplate },
+    { id: 'themes', title: '图表主题', icon: Palette },
+    { id: 'history', title: '本地历史', icon: HistoryIcon }
   ] as const;
-  const panelTitle = $derived(panels.find((item) => item.id === panel)?.title ?? '');
+  const panelIndex = $derived(panels.findIndex((item) => item.id === panel));
 
   const frameWindow = 500;
   let fps = $state(0);
@@ -113,7 +151,7 @@
     addAutoEntry();
     replaceInputState({ ...defaultState });
     fileName = defaultName;
-    panel = 'code';
+    showPanel('code');
   };
   const openFile = async () => {
     const file = fileInput.files?.[0];
@@ -127,7 +165,7 @@
       if (!isCurrent()) return;
       replaceCode(code);
       fileName = file.name;
-      panel = 'code';
+      showPanel('code');
     } catch (error) {
       if (isCurrent())
         notify(error instanceof Error ? error.message : '读取文件失败，当前图表已保留');
@@ -138,8 +176,14 @@
   const saveSource = () =>
     downloadFile(fileName, new Blob([inputState.code], { type: 'text/plain;charset=utf-8' }));
 
+  const fileActions = [
+    { name: '新建图表', label: '新建', icon: FilePlus2, onclick: newDiagram },
+    { name: '打开文件', label: '打开', icon: FolderOpen, onclick: () => fileInput.click() },
+    { name: '保存源码', label: '保存源码', icon: Save, onclick: saveSource }
+  ];
+
   const pasteDiagram = (event: ClipboardEvent) => {
-    if (event.defaultPrevented || !(event.target instanceof Element)) return;
+    if (focusView || event.defaultPrevented || !(event.target instanceof Element)) return;
     if (event.target !== document.body && !event.target.closest('.canvas-shell')) return;
     if (event.target.closest('input, textarea, [contenteditable]:not([contenteditable="false"])'))
       return;
@@ -157,47 +201,70 @@
   onDestroy(() => fileReadId++);
 </script>
 
-<svelte:window bind:innerWidth={width} onpaste={pasteDiagram} />
+<svelte:window onpaste={pasteDiagram} />
 <svelte:document onvisibilitychange={resetFrameRate} />
 
-<div class="workspace flex h-full flex-col overflow-hidden">
+<div
+  class="t-page workspace flex h-full flex-col overflow-clip"
+  class:focus-view={focusView}
+  class:show-grid={validatedState.current.grid}>
+  <GlassLens />
   <header
-    class="workspace-header flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-card px-3 sm:px-5">
-    <div class="flex min-w-0 items-center gap-3">
-      <span
-        class="brand-mark flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"
-        ><Workflow size={19} /></span>
-      <div class="min-w-0">
-        <h1 class="sr-only text-sm font-semibold tracking-tight sm:not-sr-only">
-          Mermaid <span class="hidden sm:inline">离线编辑器</span>
-        </h1>
-        <p class="hidden truncate text-[11px] text-muted-foreground sm:block">{fileName}</p>
+    inert={focusView}
+    class:folded
+    class="workspace-header pointer-events-none relative z-10 flex shrink-0 items-center">
+    <div class="glass brand-tools pointer-events-auto grid min-w-0 items-center">
+      <h1 class="sr-only">Mermaid 离线编辑器</h1>
+      <button
+        class="brand-toggle grid size-11 place-items-center"
+        aria-label={folded ? '展开顶部工具栏' : '收起顶部工具栏'}
+        aria-expanded={!folded}
+        aria-controls="file-actions"
+        onclick={toggleHeader}>
+        <img class="brand-mark" src={`${asset('/favicon.svg')}?v=tidal`} alt="" draggable="false" />
+      </button>
+      <div class="brand-reveal" inert={folded} id="file-actions">
+        <div class="brand-actions flex items-center">
+          <p
+            class="hidden max-w-60 truncate px-3 text-[15px] font-semibold md:block"
+            title={fileName}>
+            {fileName}
+          </p>
+          <span class="mx-1 hidden h-5 w-px shrink-0 bg-border md:block"></span>
+          <Tooltip.Provider delayDuration={200} disableHoverableContent ignoreNonKeyboardFocus>
+            {#each fileActions as { name, label, icon: Icon, onclick } (name)}
+              <Tooltip.Root>
+                <Tooltip.Trigger
+                  {onclick}
+                  aria-label={name}
+                  class={buttonVariants({ variant: 'ghost', size: 'icon' })}
+                  ><Icon /></Tooltip.Trigger>
+                <Tooltip.Content strategy="fixed" side="bottom" sideOffset={tipOffset}
+                  >{label}</Tooltip.Content>
+              </Tooltip.Root>
+            {/each}
+            <Tooltip.Root>
+              <Tooltip.Trigger
+                class={buttonVariants({ variant: 'ghost', size: 'icon' })}
+                data-testid={TID.themeToggleButton}
+                aria-label={themeHint}
+                onclick={() => setMode(nextMode)}><ThemeIcon /></Tooltip.Trigger>
+              <Tooltip.Content strategy="fixed" side="bottom" sideOffset={tipOffset}
+                >{themeHint}</Tooltip.Content>
+            </Tooltip.Root>
+            <Share {tipOffset} />
+            <Actions
+              {tipOffset}
+              bind:this={actions}
+              getDiagram={() => diagramView.getExportDiagram()} />
+          </Tooltip.Provider>
+        </div>
       </div>
     </div>
-    <div class="flex shrink-0 items-center gap-1 sm:gap-2">
-      <Button variant="ghost" size="sm" onclick={newDiagram} title="新建图表" aria-label="新建图表"
-        ><FilePlus2 /><span class="hidden lg:inline">新建</span></Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        onclick={() => fileInput.click()}
-        title="打开 .mmd 文件"
-        aria-label="打开文件"><FolderOpen /><span class="hidden sm:inline">打开</span></Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        onclick={saveSource}
-        title="保存源码 .mmd"
-        aria-label="保存源码"><Save /><span class="hidden sm:inline">保存源码</span></Button>
-      <span class="mx-1 h-5 w-px bg-border"></span>
-      <Share />
-      <Button
-        variant="ghost"
-        size="icon"
-        data-testid={TID.themeToggleButton}
-        title={`当前为${modeNames[userPrefersMode.current]}，切换为${modeNames[nextMode]}`}
-        onclick={() => setMode(nextMode)}><ThemeIcon /></Button>
-      <Actions bind:this={actions} getDiagram={() => diagramView.getExportDiagram()} />
+    <div class="glass local-note max-w-full text-xs" inert={folded}>
+      <span class="hidden items-center gap-1.5 md:flex"
+        ><ShieldCheck size={15} />数据仅保存在本机</span>
+      <span class="block truncate md:hidden">{fileName}</span>
     </div>
     <input
       class="hidden"
@@ -209,117 +276,120 @@
       aria-label="打开 Mermaid 源码" />
   </header>
 
-  <div class="flex min-h-0 flex-1">
-    <nav
-      aria-label="工作区工具"
-      class="tool-rail flex w-14 shrink-0 flex-col items-center gap-2 border-r bg-card py-4">
-      {#each panels as item (item.id)}
-        <button
-          class={[
-            'rail-button flex w-11 flex-col items-center gap-1 rounded-lg py-2.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
-            panel === item.id && 'active'
-          ]}
-          aria-label={item.title}
-          aria-pressed={panel === item.id}
-          title={item.title}
-          onclick={() => (panel = panel === item.id ? null : item.id)}>
-          <item.icon size={19} /><span class="text-[10px] font-medium">{item.label}</span>
-        </button>
-      {/each}
-      <span class="mt-auto text-[10px] text-muted-foreground [writing-mode:vertical-rl]"
-        >本机 · 离线</span>
-    </nav>
-    <div class="relative min-w-0 flex-1">
-      {#if isMobile}
-        {@render canvas()}
-        {#if panel || editorOpened}
-          <aside
-            id="workspace-panel"
-            class="absolute inset-0 z-20 flex flex-col bg-card"
-            style={panelStyle}>
-            {@render panelContent()}
-          </aside>
-        {/if}
-      {:else}
-        <PaneGroup direction="horizontal" class="flex h-full w-full">
-          {#if panel || editorOpened}
-            <Pane
-              order={0}
-              defaultSize={30}
-              minSize={22}
-              maxSize={55}
-              class="min-w-0 bg-card"
-              style={panelStyle}>
-              <aside id="workspace-panel" class="flex h-full min-h-0 flex-col">
-                {@render panelContent()}
-              </aside>
-            </Pane>
-            <PaneResizer
-              aria-label="调整侧栏宽度"
-              class="relative z-20 flex w-px items-center justify-center bg-border after:absolute after:inset-y-0 after:left-1/2 after:w-3 after:-translate-x-1/2 hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:outline-none"
-              style={panelStyle} />
-          {/if}
-          <Pane order={1} minSize={35} class="min-w-0">{@render canvas()}</Pane>
-        </PaneGroup>
-      {/if}
-    </div>
+  <div class="relative min-h-0 min-w-0 flex-1">
+    <PaneGroup direction="horizontal" class="flex h-full w-full">
+      <Pane
+        order={0}
+        defaultSize={panelSize}
+        minSize={22}
+        maxSize={55}
+        onResize={(size) => (panelSize = size)}
+        class={`glass panel-drawer z-10 ${isMobile ? 'panel-mobile inset-0' : 'panel-desktop'}`}
+        style={`--panel-size: calc((100% - 1px) * ${panelSize / 100})`}
+        inert={!panelOpen}>
+        <aside inert={focusView} id="workspace-panel" class="flex h-full min-h-0 flex-col">
+          {@render panelContent()}
+        </aside>
+      </Pane>
+      <PaneResizer
+        aria-label="调整侧栏宽度"
+        class="panel-divider relative z-20 hidden w-px items-center justify-center after:absolute after:inset-y-0 after:left-1/2 after:w-3 after:-translate-x-1/2 focus-visible:outline-none md:flex"
+        disabled={isMobile || !panelOpen || focusView}
+        inert={isMobile || !panelOpen || focusView} />
+      <Pane order={1} minSize={35} class="canvas-pane min-w-0">{@render canvas()}</Pane>
+    </PaneGroup>
   </div>
   <footer
-    class="flex h-7 shrink-0 items-center justify-between border-t bg-card px-4 text-[10px] text-muted-foreground">
-    <button
-      class="flex items-center gap-1.5 hover:text-foreground"
-      onclick={() => (panel = 'code')}
-      aria-label={validatedState.current.error ? '查看图表错误' : '查看图表代码'}>
-      {#if validatedState.current.error}<AlertCircle
-          size={12}
-          class="text-destructive" />图表有误，查看详情{:else}<Check
-          size={12}
-          class="text-accent" />语法通过{/if}
-    </button>
-    <span class="hidden sm:inline"
-      >{DIAGRAM_LABELS[validatedState.current.diagramType ?? ''] ?? 'Mermaid 图表'}<span
-        class="mx-2 opacity-40">/</span
-      >数据仅保存在本机</span>
-    <div class="flex items-center gap-3">
-      {#if compactDock}{@render frameRate()}{/if}
-      <span>{inputState.code.split('\n').length} 行</span>
+    inert={focusView}
+    class="workspace-footer pointer-events-none z-20 grid shrink-0 items-center text-xs text-muted-foreground">
+    <div class="glass readout pointer-events-auto">
+      <button
+        class="t-press syntax-status flex flex-col items-center justify-center gap-1"
+        onclick={() => showPanel('code')}
+        aria-label={validatedState.current.error ? '查看图表错误' : '查看图表代码'}>
+        <span class="flex items-center gap-1 font-medium text-foreground">
+          {#if validatedState.current.error}
+            <AlertCircle size={15} class="text-destructive" />查看错误
+          {:else}
+            <Check size={16} strokeWidth={2.5} class="syntax-ok text-accent" />语法通过
+          {/if}
+        </span>
+        <span class="max-w-full truncate">
+          {DIAGRAM_LABELS[validatedState.current.diagramType ?? ''] ?? 'Mermaid 图表'} · {inputState.code.split(
+            '\n'
+          ).length} 行
+        </span>
+      </button>
+    </div>
+    <nav aria-label="工作区工具" class="tool-rail pointer-events-auto">
+      <div class="glass canvas-dock flex items-center justify-center p-1">
+        <Tooltip.Provider delayDuration={200} disableHoverableContent ignoreNonKeyboardFocus>
+          <div class="rail-tools relative flex" style:--slot={Math.max(0, panelIndex)}>
+            {#each panels as item (item.id)}
+              <Tooltip.Root>
+                <Tooltip.Trigger
+                  class="rail-button"
+                  aria-label={item.title}
+                  aria-pressed={panelOpen && panel === item.id}
+                  onclick={() =>
+                    panelOpen && panel === item.id ? closePanel() : showPanel(item.id)}>
+                  <item.icon size={18} />
+                </Tooltip.Trigger>
+                <Tooltip.Content strategy="fixed" sideOffset={dockTipOffset}
+                  >{item.title}</Tooltip.Content>
+              </Tooltip.Root>
+            {/each}
+            <SyncRoughToolbar tipOffset={dockTipOffset} />
+          </div>
+        </Tooltip.Provider>
+      </div>
+    </nav>
+    <div class="glass readout mode-readout pointer-events-auto flex items-center justify-self-end">
+      <Tooltip.Provider delayDuration={200} disableHoverableContent
+        ><WheelMode {panZoomState} /></Tooltip.Provider>
+      <span class="h-5 w-px bg-border"></span>
+      {@render frameRate()}
     </div>
   </footer>
 </div>
 
 {#snippet panelContent()}
-  <div class="flex h-12 shrink-0 items-center justify-between border-b px-4">
-    <h2 class="text-xs font-semibold tracking-wide">{panelTitle}</h2>
-    <Button variant="ghost" size="icon" title="收起侧栏" onclick={() => (panel = null)}
+  <div
+    class:editor-heading={panel === 'code'}
+    class:history-heading={panel === 'history'}
+    class="flex h-14 shrink-0 items-center justify-between border-b pr-2 pl-4">
+    {#key panel}<h2 class="text-sm font-semibold">{panels[panelIndex]?.title}</h2>{/key}
+    {#if panel === 'code'}
+      <div
+        role="tablist"
+        aria-label="编辑内容"
+        class="editor-tabs relative grid min-w-0 grid-cols-2 rounded-lg bg-muted p-1">
+        {#each [['code', '图表代码'], ['config', '渲染配置']] as [id, label] (id)}
+          <button
+            role="tab"
+            aria-selected={validatedState.current.editorMode === id}
+            class="code-tab relative h-11 rounded-md text-xs font-medium"
+            onclick={() => updateCodeStore({ editorMode: id as 'code' | 'config' })}
+            >{label}</button>
+        {/each}
+      </div>
+    {:else if panel === 'history'}
+      <HistoryTools />
+    {/if}
+    <Button variant="ghost" size="icon" class="size-11" title="收起侧栏" onclick={closePanel}
       ><X size={16} /></Button>
   </div>
-  <div class="min-h-0 flex-1">
+  <div class="panel-content min-h-0 flex-1" {@attach panelScrollbars}>
     {#if editorOpened}
       <div
         class="flex h-full min-h-0 flex-col"
         style={panel === 'code' ? undefined : 'display: none'}>
-        <div
-          role="tablist"
-          aria-label="编辑内容"
-          class="flex h-11 shrink-0 items-center gap-1 border-b px-3">
-          {#each [['code', '图表代码'], ['config', '渲染配置']] as [id, label] (id)}
-            <button
-              role="tab"
-              aria-selected={validatedState.current.editorMode === id}
-              class={[
-                'editor-tab rounded-md px-3 py-1.5 text-xs',
-                validatedState.current.editorMode === id && 'active'
-              ]}
-              onclick={() => updateCodeStore({ editorMode: id as 'code' | 'config' })}
-              >{label}</button>
-          {/each}
-        </div>
         {#if validatedState.current.editorMode === 'config' && themePreferences.current.enabled}
-          <p class="px-4 pt-3 text-[11px] text-muted-foreground">
+          <p class="config-hint px-4 pt-3 text-[11px] text-muted-foreground">
             配色由主题面板管理，其他渲染设置仍可在此调整。
           </p>
         {/if}
-        <div class="min-h-0 flex-1 pt-3"><Editor {isMobile} /></div>
+        <div class="editor-body min-h-0 flex-1"><Editor {isMobile} /></div>
       </div>
     {/if}
     {#if panel === 'templates'}
@@ -334,39 +404,24 @@
 
 {#snippet frameRate()}
   <span
-    class="flex w-16 items-baseline justify-center gap-1 text-xs tabular-nums select-none"
+    class="frame-rate flex items-center justify-center gap-1 text-xs tabular-nums select-none"
     title="画布帧率，每半秒更新一次，静止时为 0">
-    <span class="w-[3ch] text-right font-medium text-foreground">{fps}</span>
+    <span class="font-medium text-foreground">{fps}</span>
     <span class="text-[10px] text-muted-foreground">FPS</span>
   </span>
 {/snippet}
 
 {#snippet canvas()}
-  <div class="canvas-shell relative h-full overflow-hidden" bind:clientWidth={canvasWidth}>
+  <div class="canvas-shell relative h-full" inert={!focusView && isMobile && panelOpen}>
     <DiagramContextMenu
+      disabled={focusView}
       exportDiagram={(format) => actions.exportDiagram(format)}
       reset={() => panZoomState.reset()}>
-      <div class="h-full px-3 pt-4 pb-20">
-        <View
-          bind:this={diagramView}
-          {panZoomState}
-          shouldShowGrid={validatedState.current.grid}
-          onFrame={countFrame} />
-      </div>
+      <View bind:this={diagramView} {panZoomState} shouldShowGrid={false} onFrame={countFrame} />
     </DiagramContextMenu>
-    <div class="pointer-events-none absolute inset-x-0 bottom-5 flex justify-center px-2">
-      <div
-        class="canvas-dock pointer-events-auto flex items-center rounded-xl border bg-card/95 p-1 shadow-sm backdrop-blur-sm">
-        <PanZoomToolbar
-          {panZoomState}
-          fullScreenHref={urls.current.view}
-          getFullScreenHref={() => refreshLinks().view} />
-        <span class="mx-1 h-5 w-px bg-border"></span>
-        <SyncRoughToolbar />
-        {#if !compactDock}
-          <span class="ml-1 h-5 w-px bg-border"></span>
-          {@render frameRate()}
-        {/if}
+    <div class="zoom-position absolute">
+      <div class="glass zoom-dock p-1">
+        <PanZoomToolbar {panZoomState} {focusView} onFocusView={toggleFocus} />
       </div>
     </div>
   </div>
