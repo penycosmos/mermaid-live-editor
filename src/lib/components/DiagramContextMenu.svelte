@@ -8,10 +8,12 @@
 
   const {
     children,
+    disabled = false,
     exportDiagram,
     reset
   }: {
     children: Snippet;
+    disabled?: boolean;
     exportDiagram: Actions['exportDiagram'];
     reset: () => void;
   } = $props();
@@ -19,7 +21,7 @@
   let keyboardNavigation = $state(false);
   const hasError = $derived(!!validatedState.current.error);
   const itemClass = $derived([
-    'cursor-default rounded-sm px-2 py-1.5 outline-none not-data-disabled:hover:bg-accent not-data-disabled:hover:text-accent-foreground data-disabled:opacity-50 motion-safe:transition-colors',
+    'cursor-default px-3 py-2 outline-none data-disabled:opacity-50 motion-safe:transition-colors',
     keyboardNavigation && 'data-highlighted:bg-accent data-highlighted:text-accent-foreground'
   ]);
 
@@ -33,7 +35,7 @@
   };
 
   const openFromKeyboard = (event: KeyboardEvent) => {
-    if (event.target !== event.currentTarget) return;
+    if (disabled || event.target !== event.currentTarget) return;
     if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
     event.preventDefault();
     keyboardNavigation = true;
@@ -58,7 +60,8 @@
     class="h-full focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring"
     aria-label="图表画布"
     role="region"
-    tabindex={0}
+    {disabled}
+    tabindex={disabled ? -1 : 0}
     onkeydown={openFromKeyboard}>
     {@render children()}
   </ContextMenu.Trigger>
@@ -71,7 +74,7 @@
         event.preventDefault();
         menuContent?.focus({ preventScroll: true });
       }}
-      class="z-50 min-w-40 rounded-md border bg-popover p-1 text-sm text-popover-foreground shadow-md outline-none">
+      class="glass t-dropdown z-50 min-w-40 p-2 text-sm text-popover-foreground outline-none">
       <ContextMenu.Item class={itemClass} onSelect={() => copy(inputState.code, '源码已复制')}
         >复制源码</ContextMenu.Item>
       <ContextMenu.Item

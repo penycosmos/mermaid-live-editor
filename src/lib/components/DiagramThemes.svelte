@@ -33,7 +33,7 @@
             <Button
               variant="outline"
               class={[
-                'h-auto min-w-0 flex-col items-stretch gap-0 overflow-hidden p-0 text-left whitespace-normal hover:bg-muted hover:text-foreground [&_.selection-check]:size-3 [&_.theme-preview]:h-auto [&_.theme-preview]:w-full',
+                'theme-card h-auto min-w-0 flex-col items-stretch gap-0 overflow-hidden p-0 text-left whitespace-normal hover:bg-muted hover:text-foreground [&_.selection-check]:size-3 [&_.theme-preview]:h-auto [&_.theme-preview]:w-full',
                 selected && 'border-accent ring-1 ring-accent/30'
               ]}
               aria-label={`${appearance.name}：${theme.name}`}
