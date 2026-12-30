@@ -12,7 +12,8 @@
   } from '$/util/embed';
   import { PanZoomState } from '$/util/panZoom';
   import { resolve } from '$app/paths';
-  import { Moon as DarkModeIcon, Sun as LightModeIcon } from 'lucide-svelte';
+  import DarkModeIcon from 'lucide-svelte/icons/moon';
+  import LightModeIcon from 'lucide-svelte/icons/sun';
 
   const panZoomState = new PanZoomState();
   const fromLocation = () => resolveEmbedSettings(new URL(location.href));

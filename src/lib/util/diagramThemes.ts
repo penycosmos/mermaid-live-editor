@@ -82,6 +82,46 @@ const classColor = 'data-class-color';
 const automaticNode = `.node:where(:not([${classColor}]))`;
 const internalClasses = new Set(['node', 'default', 'clickable']);
 
+/** Apply the editor's outline only at render time, including diagrams saved with older palettes. */
+export function flowchartOutlines(config: MermaidConfig, code: string): MermaidConfig {
+  const theme = config.flowchart?.theme ?? config.theme ?? getDefaultTheme('flowchart');
+  const vars = config.themeVariables ?? {};
+  if (typeof vars !== 'object') return config;
+  // Mermaid's own inline theme and paint overrides take precedence over the editor.
+  for (const [directive] of code.matchAll(/^---[ \t]*\r?\n[\s\S]*?^---|%%\{[\s\S]*?\}%%/gm)) {
+    if (
+      /\b(?:theme|nodeBorder|useGradient|gradientStart|gradientStop|primaryBorderColor|secondaryBorderColor)['"]?\s*:/.test(
+        directive
+      )
+    )
+      return config;
+  }
+  if (['nodeBorder', 'useGradient', 'gradientStart', 'gradientStop'].some((key) => key in vars))
+    return config;
+  // The editor's base palettes supply two accents for other shapes. Neo would
+  // otherwise use them as the endpoints of a gradient on every node.
+  const palette =
+    theme === 'base' &&
+    typeof config.themeCSS === 'string' &&
+    config.themeCSS.includes(classColor) &&
+    Object.values(palettes).some((colors) => {
+      const { accents } = colors[config.darkMode ? 'dark' : 'light'];
+      return vars.primaryBorderColor === accents[0] && vars.secondaryBorderColor === accents[1];
+    });
+  if (
+    !palette &&
+    ((theme !== 'redux-color' && theme !== 'redux-dark-color') ||
+      'primaryBorderColor' in vars ||
+      'secondaryBorderColor' in vars)
+  )
+    return config;
+  const dark = palette ? config.darkMode : theme === 'redux-dark-color';
+  return {
+    ...config,
+    themeVariables: { ...vars, nodeBorder: dark ? '#a6a6a6' : '#626262', useGradient: false }
+  };
+}
+
 export function groupFlowchartColors(svg: SVGSVGElement) {
   // 仅编辑器自动配色使用分类。读取 Mermaid 解析后的类名，兼容 class 语句和 ::: 简写。
   if (!svg.querySelector('style')?.textContent?.includes(classColor)) return;

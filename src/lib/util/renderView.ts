@@ -1,8 +1,9 @@
 import type { MermaidConfig, RenderResult } from 'mermaid';
 import { groupFlowchartColors } from './diagramThemes';
 import { flowchartLabels } from './flowchartLabel';
+import { clearFlowchartTitles, flowchartLayout } from './flowchartLayout';
 import { loadIconFonts } from './iconFonts';
-import { render as renderDiagram } from './mermaid';
+import { detectDiagramType, render as renderDiagram } from './mermaid';
 import { keepDiagramLocal } from './offline';
 
 function readSvg(markup: string) {
@@ -13,9 +14,55 @@ function readSvg(markup: string) {
   return svg;
 }
 
+const cornerRadius = 12;
+
+function roundFlowchartShapes(svg: SVGSVGElement) {
+  for (const rect of svg.querySelectorAll('.node > rect.basic.label-container, .cluster > rect')) {
+    if (!Number(rect.getAttribute('rx')) && !Number(rect.getAttribute('ry'))) {
+      rect.setAttribute('rx', String(cornerRadius));
+      rect.setAttribute('ry', String(cornerRadius));
+    }
+  }
+  // Mermaid's decision polygon starts at the bottom and is translated into place.
+  // Check all four vertices to exclude slanted input/output and trapezoid nodes.
+  for (const polygon of svg.querySelectorAll('.node > polygon.label-container')) {
+    const points = polygon
+      .getAttribute('points')
+      ?.trim()
+      .split(/[\s,]+/)
+      .map(Number);
+    if (!points || points.length !== 8) continue;
+    const [half] = points;
+    const diamond = [half, 0, 2 * half, -half, half, -2 * half, 0, -half];
+    if (!(half > 0) || !points.every((point, i) => point === diamond[i])) continue;
+
+    // Sample the four arcs on the original polygon so themeCSS selectors keep
+    // matching. Keep each tip fixed and the diagonal offset below the arrow margin.
+    const radius = Math.min(cornerRadius / 2, half / 2);
+    const rounded: string[] = [];
+    for (const [dx, dy] of [
+      [0, 1],
+      [1, 0],
+      [0, -1],
+      [-1, 0]
+    ]) {
+      for (let i = -6; i <= 6; i++) {
+        const angle = (i * Math.PI) / 24;
+        const along = radius * Math.sin(angle);
+        const out = half - radius + radius * Math.cos(angle);
+        const x = half + out * dx + along * dy;
+        const y = -half + out * dy - along * dx;
+        rounded.push(`${+x.toFixed(3)},${+y.toFixed(3)}`);
+      }
+    }
+    polygon.setAttribute('points', rounded.join(' '));
+  }
+}
+
 function diagramSvg(markup: string, diagramType: string) {
   const svg = readSvg(markup);
   if (diagramType.startsWith('flowchart')) {
+    clearFlowchartTitles(svg);
     groupFlowchartColors(svg);
     svg.querySelector('style')?.append(`
       svg[aria-roledescription^="flowchart"] .edgeLabel,
@@ -32,12 +79,7 @@ function diagramSvg(markup: string, diagramType: string) {
       const id = label.closest('g.node')?.id.match(/-flowchart-([\w-]+)-\d+$/)?.[1];
       if (id) label.parentElement?.setAttribute('data-editor-node', id);
     }
-    for (const rect of svg.querySelectorAll('.node > rect.basic.label-container')) {
-      if (!Number(rect.getAttribute('rx')) && !Number(rect.getAttribute('ry'))) {
-        rect.setAttribute('rx', '12');
-        rect.setAttribute('ry', '12');
-      }
-    }
+    roundFlowchartShapes(svg);
   }
   return svg;
 }
@@ -51,7 +93,10 @@ export async function prepareDiagram(
   await loadIconFonts(code);
   if (!isCurrent()) return;
   const start = performance.now();
-  const result = await renderDiagram(config, code, id, isCurrent);
+  const appearance = detectDiagramType(code, config)?.startsWith('flowchart')
+    ? flowchartLayout(config, code)
+    : config;
+  const result = await renderDiagram(appearance, code, id, isCurrent);
   // 大图的序列化已经占用一帧时，先处理等待中的输入，再解析、清理和挂载 SVG。
   if (result && performance.now() - start > 16 && isCurrent()) {
     await yieldToInput();

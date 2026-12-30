@@ -1,7 +1,52 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeThemePreferences, resolveDiagramTheme } from './diagramThemes';
+import { flowchartOutlines, normalizeThemePreferences, resolveDiagramTheme } from './diagramThemes';
 
 describe('diagram themes', () => {
+  it('renders neutral node outlines in the default and editor presets without changing stored colors', () => {
+    for (const mode of ['light', 'dark'] as const) {
+      for (const id of ['default', 'soft', 'one', 'solarized', 'catppuccin'] as const) {
+        const config = resolveDiagramTheme({}, id, mode, 'flowchart-v2');
+        expect(flowchartOutlines(config, 'flowchart LR').themeVariables).toEqual({
+          ...config.themeVariables,
+          nodeBorder: mode === 'dark' ? '#a6a6a6' : '#626262',
+          useGradient: false
+        });
+        expect(config.themeVariables).not.toHaveProperty('nodeBorder');
+      }
+    }
+  });
+
+  it('keeps neutral outlines when a directive changes only the font', () => {
+    const config = resolveDiagramTheme({}, 'one', 'light', 'flowchart-v2');
+    for (const directive of [
+      '---\nconfig:\n  themeVariables:\n    fontSize: 18px\n---',
+      '%%{init: {"themeVariables":{"fontSize":"18px"}}}%%'
+    ]) {
+      expect(flowchartOutlines(config, directive + '\nflowchart TD').themeVariables).toMatchObject({
+        nodeBorder: '#626262',
+        useGradient: false
+      });
+    }
+  });
+
+  it('respects explicit themes, directives and stroke overrides', () => {
+    for (const config of [
+      { theme: 'forest' },
+      { theme: 'base' },
+      { flowchart: { theme: 'forest' } },
+      { themeVariables: { nodeBorder: '#03a' } },
+      { themeVariables: { primaryBorderColor: '#b34' } },
+      { themeVariables: { useGradient: true } }
+    ] as const)
+      expect(flowchartOutlines(config, 'flowchart LR')).toBe(config);
+    const config = { theme: 'redux-color' } as const;
+    for (const code of [
+      '---\nconfig:\n  theme: forest\n---\nflowchart TD',
+      '%%{init: {"themeVariables":{"nodeBorder":"#03a"}}}%%\nflowchart LR'
+    ])
+      expect(flowchartOutlines(config, code)).toBe(config);
+  });
+
   it('normalizes missing, corrupt and unknown saved preferences', () => {
     for (const value of [null, 'broken', { light: 'missing', dark: 3, enabled: 'yes' }])
       expect(normalizeThemePreferences(value)).toEqual({

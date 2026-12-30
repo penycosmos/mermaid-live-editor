@@ -11,12 +11,15 @@ mermaid.registerLayoutLoaders(tidyTreeLayouts);
 const init = mermaid.registerExternalDiagrams([zenuml]);
 
 // ELK 回调不携带画布 ID。只有能唯一确定请求时才提前中止，其他情况仍在上屏前检查。
-const pending = new Map<string, () => boolean>();
+const pending = new Map<string, { isCurrent: () => boolean; config: MermaidConfig }>();
 const superseded = new Error('图表已更新');
 
 export function checkLayoutRevision() {
   if (pending.size === 1) {
-    for (const isCurrent of pending.values()) if (!isCurrent()) throw superseded;
+    for (const { isCurrent, config } of pending.values()) {
+      if (!isCurrent()) throw superseded;
+      return config;
+    }
   }
 }
 
@@ -42,7 +45,7 @@ export const render = async (
       .node .label div { max-width: none !important; width: max-content !important; white-space: nowrap !important; }`
   });
   // 显式传入容器会被 Mermaid 写入默认字体。保留原有继承关系，在 app.css 隐藏测量副本。
-  pending.set(id, isCurrent);
+  pending.set(id, { isCurrent, config });
   try {
     return await mermaid.render(id, code);
   } catch (error) {

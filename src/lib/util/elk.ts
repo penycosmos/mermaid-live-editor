@@ -1,5 +1,7 @@
 import Elk, { type ElkNode } from 'elkjs/lib/elk-api.js';
 import workerUrl from 'elkjs/lib/elk-worker.min.js?url';
+import mermaid from 'mermaid';
+import { automaticFlowchart } from './flowchartLayout';
 import { checkLayoutRevision } from './mermaid';
 
 // Mermaid 每次绘图都会创建一个 ELK 实例。共享一个本地 Worker，保留已加载的布局算法。
@@ -50,9 +52,50 @@ async function layout(graph: ElkNode) {
   return new BundledElk().layout(graph);
 }
 
+// Let ELK choose positions and route around obstacles. Moving SVG paths after
+// layout would disconnect their ports, labels and crossing markers.
+export function prioritizeStraightEdges(graph: ElkNode) {
+  if (
+    graph.layoutOptions?.['elk.algorithm'] !== 'elk.layered' ||
+    graph.layoutOptions['elk.layered.nodePlacement.strategy'] !== 'NETWORK_SIMPLEX' ||
+    !graph.edges
+  )
+    return;
+
+  const incoming = new Map<string, number>();
+  const outgoing = new Map<string, number>();
+  for (const { sources, targets } of graph.edges) {
+    for (const id of sources) outgoing.set(id, (outgoing.get(id) ?? 0) + 1);
+    for (const id of targets) incoming.set(id, (incoming.get(id) ?? 0) + 1);
+  }
+  for (const edge of graph.edges) {
+    const { sources, targets } = edge;
+    if (
+      sources.length !== 1 ||
+      targets.length !== 1 ||
+      sources[0] === targets[0] ||
+      edge.labels?.some((label) => label.text) ||
+      edge.layoutOptions
+    )
+      continue;
+    // A chain should outweigh both arms of a fork. Leave crowded ports and
+    // labeled edges at ELK's default, so they retain room for routing.
+    const degree = (outgoing.get(sources[0]) ?? 1) + (incoming.get(targets[0]) ?? 1);
+    if (degree <= 3) {
+      edge.layoutOptions = { 'elk.layered.priority.straightness': degree === 2 ? '12' : '3' };
+    }
+  }
+}
+
 export default class Layout {
   async layout(graph: ElkNode) {
-    checkLayoutRevision();
+    const config = checkLayoutRevision();
+    if (
+      config &&
+      automaticFlowchart in config &&
+      mermaid.mermaidAPI.getConfig().elk?.straightenEdges !== false
+    )
+      prioritizeStraightEdges(graph);
     const result = await layout(graph);
     // 计算期间可能已继续输入，此时跳过整张旧图的路径绘制、序列化和清理。
     checkLayoutRevision();
