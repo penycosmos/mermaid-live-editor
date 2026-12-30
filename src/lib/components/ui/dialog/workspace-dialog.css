@@ -1,0 +1,179 @@
+/* Portal controls inherit the same palette as the canvas. Keep the board clear
+   and limit the contrast of content behind the dialog, including saturated nodes. */
+.workspace-dialog.glass {
+  --dialog-space: clamp(16px, 4vw, 24px);
+  --field: color-mix(in srgb, var(--glass-tint) 56%, transparent);
+  --line: color-mix(in srgb, var(--accent) 21%, transparent);
+  --action-ink: white;
+  --glass-lighting: contrast(0.34) brightness(1.65);
+  display: flex;
+  flex-direction: column;
+  width: calc(100% - 24px);
+  max-height: calc(100dvh - 24px);
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  box-shadow:
+    inset 0 1px 1px var(--glass-light),
+    inset 0 0 0 1px var(--glass-edge),
+    0 14px 42px -10px var(--glass-shadow),
+    0 4px 16px -4px var(--glass-shadow);
+}
+.dark .workspace-dialog.glass {
+  --glass-lighting: brightness(0.42);
+  --action-ink: var(--accent-foreground);
+}
+.workspace-dialog > div:first-child {
+  padding: var(--dialog-space) var(--dialog-space) 14px;
+  text-align: left;
+}
+.workspace-dialog [data-dialog-title] {
+  padding-right: 38px;
+  font-size: 18px;
+  line-height: 24px;
+}
+.workspace-dialog [data-dialog-title] svg,
+.workspace-dialog .export-actions svg {
+  color: var(--accent-ink);
+}
+.workspace-dialog [data-dialog-description] {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.workspace-dialog [data-dialog-close] {
+  top: calc(var(--dialog-space) - 10px);
+  right: calc(var(--dialog-space) - 10px);
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  color: var(--glass-ink);
+}
+.workspace-dialog [data-dialog-close]:not(:focus-visible) {
+  box-shadow: none;
+}
+.workspace-dialog .dialog-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  padding: 5px var(--dialog-space) var(--dialog-space);
+}
+.workspace-dialog :is(input, select, textarea, [data-toggle-group-root]) {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--glass-radius);
+  background-color: var(--field);
+  color: var(--glass-ink);
+  box-shadow: none;
+}
+.workspace-dialog :is(input, select, .dialog-copy) {
+  height: 44px;
+  font-size: 13px;
+}
+.workspace-dialog :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.workspace-dialog :is(select, .dialog-switch) {
+  cursor: pointer;
+}
+.workspace-dialog input[type='number'] {
+  appearance: textfield;
+}
+.workspace-dialog input::-webkit-inner-spin-button,
+.workspace-dialog input::-webkit-outer-spin-button {
+  appearance: none;
+}
+.workspace-dialog option {
+  background-color: var(--background);
+}
+.workspace-dialog [data-toggle-group-root] {
+  gap: 2px;
+  padding: 3px;
+}
+.workspace-dialog [role='radio'] {
+  flex: 1 1 0;
+  height: 36px;
+  min-width: max-content;
+  font-size: 13px;
+  padding: 0 12px;
+  border: none;
+}
+.workspace-dialog button[role='radio'][aria-checked='true'],
+.workspace-dialog button.dialog-copy {
+  background-color: var(--accent);
+  color: var(--action-ink);
+}
+.workspace-dialog .dialog-copy {
+  flex-shrink: 0;
+  padding-inline: 14px;
+}
+.workspace-dialog .dialog-copy svg {
+  width: 16px;
+  height: 16px;
+}
+.workspace-dialog .export-actions button {
+  flex-direction: column;
+  height: 84px;
+  gap: 8px;
+  padding-inline: 4px;
+  color: var(--glass-ink);
+  background-color: color-mix(in srgb, var(--primary) 80%, transparent);
+  border: 1px solid var(--line);
+}
+.workspace-dialog.glass .dialog-switch button[role='switch'][aria-checked] {
+  display: grid;
+  align-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  background-color: color-mix(in srgb, var(--glass-ink) 34%, transparent);
+}
+.workspace-dialog.glass .dialog-switch button[role='switch'][aria-checked='true'] {
+  background-color: var(--accent);
+}
+.workspace-dialog [data-switch-thumb] {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: white;
+  box-shadow: 0 1px 3px #0002;
+  transition: translate 150ms var(--ease-smooth-out);
+}
+.workspace-dialog [aria-checked='true'] [data-switch-thumb] {
+  translate: 14px 0;
+  background-color: var(--action-ink);
+}
+@media (hover: hover) {
+  .workspace-dialog.glass
+    :is(button.dialog-copy, button[role='radio'][aria-checked='true']):enabled:hover {
+    background-color: color-mix(in srgb, var(--accent) 93%, var(--glass-ink));
+    color: var(--action-ink);
+  }
+  .workspace-dialog .dialog-switch:hover button {
+    box-shadow: 0 0 0 3px var(--line);
+  }
+}
+@media (width < 40rem), (pointer: coarse) {
+  .workspace-dialog.glass select {
+    font-size: 12px;
+    padding-inline: 10px 26px;
+  }
+  .workspace-dialog [role='radio'] {
+    height: 44px;
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+  .workspace-dialog .dialog-copy {
+    padding-inline: 10px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .workspace-dialog .export-actions button {
+    font-size: 12px;
+  }
+}

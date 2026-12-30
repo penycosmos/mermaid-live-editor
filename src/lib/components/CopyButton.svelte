@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Button } from '$/components/ui/button';
   import { notify } from '$/util/notify';
+  import { prefersReducedMotion } from 'svelte/motion';
   import { scale } from 'svelte/transition';
   import { Check as CheckIcon, Copy as CopyIcon } from 'lucide-svelte';
 
@@ -10,6 +11,7 @@
 </script>
 
 <Button
+  class="dialog-copy"
   onclick={async () => {
     try {
       showCheckIcon = true;
@@ -22,7 +24,9 @@
   <div class="grid">
     {#key showCheckIcon}
       {@const Icon = showCheckIcon ? CheckIcon : CopyIcon}
-      <span transition:scale class="col-start-1 row-start-1">
+      <span
+        transition:scale={{ duration: prefersReducedMotion.current ? 0 : 150 }}
+        class="col-start-1 row-start-1">
         <Icon />
       </span>
     {/key}

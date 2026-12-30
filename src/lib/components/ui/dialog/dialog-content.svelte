@@ -3,6 +3,7 @@
   import { Dialog as DialogPrimitive } from 'bits-ui';
   import X from 'lucide-svelte/icons/x';
   import type { Snippet } from 'svelte';
+  import './workspace-dialog.css';
   import Description from './dialog-description.svelte';
 
   let {
@@ -10,22 +11,32 @@
     heading,
     icon: Icon,
     description,
+    workspace = false,
     children
   }: {
     class: string;
     heading: string;
     icon?: typeof X;
     description: string;
+    workspace?: boolean;
     children: Snippet;
   } = $props();
 </script>
 
+{#snippet close()}
+  <DialogPrimitive.Close
+    class="absolute top-4 right-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-none disabled:pointer-events-none data-[state=open]:text-muted-foreground">
+    <X class="size-4" />
+    <span class="sr-only">关闭</span>
+  </DialogPrimitive.Close>
+{/snippet}
+
 <DialogPrimitive.Portal>
-  <DialogPrimitive.Overlay
-    class="fixed inset-0 z-50 bg-black/80 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+  <DialogPrimitive.Overlay class={cn('t-scrim fixed inset-0 z-50', !workspace && 'bg-black/35')} />
   <DialogPrimitive.Content
     class={cn(
-      'fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-lg',
+      'glass t-modal fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 p-6',
+      workspace && 'workspace-dialog',
       className
     )}>
     <div class="flex flex-col space-y-1.5 text-center sm:text-left">
@@ -38,11 +49,14 @@
       </DialogPrimitive.Title>
       <Description>{description}</Description>
     </div>
-    {@render children()}
-    <DialogPrimitive.Close
-      class="absolute top-4 right-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:outline-none disabled:pointer-events-none data-[state=open]:text-muted-foreground">
-      <X class="size-4" />
-      <span class="sr-only">关闭</span>
-    </DialogPrimitive.Close>
+    {#if workspace}
+      {@render close()}
+      <div class="dialog-body">
+        {@render children()}
+      </div>
+    {:else}
+      {@render children()}
+      {@render close()}
+    {/if}
   </DialogPrimitive.Content>
 </DialogPrimitive.Portal>

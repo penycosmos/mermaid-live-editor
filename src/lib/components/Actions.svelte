@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Button, buttonVariants } from '$/components/ui/button';
   import * as Dialog from '$/components/ui/dialog';
+  import * as Tooltip from '$/components/ui/tooltip';
   import { Input } from '$/components/ui/input';
   import { ToggleGroup } from '$/components/ui/toggle-group';
   import { TID } from '$/constants';
@@ -11,12 +12,19 @@
   import { notify } from '$/util/notify';
   import { toBase64 } from 'js-base64';
   import dayjs from 'dayjs';
-  import { Download, Copy, Image as ImageIcon, FileImage } from 'lucide-svelte';
+  import { Download, Copy, Image as ImageIcon, FileImage, Minus, Plus } from 'lucide-svelte';
 
-  let { getDiagram }: { getDiagram: View['getExportDiagram'] } = $props();
+  let { getDiagram, tipOffset }: { getDiagram: View['getExportDiagram']; tipOffset: number } =
+    $props();
 
   let imageSizeMode = $state<'auto' | 'width' | 'height'>('auto');
   let imageSize = $state(1080);
+  let sizeInput = $state<HTMLInputElement | null>(null);
+  const stepSize = (step: number) => {
+    if (!sizeInput) return;
+    sizeInput.stepUp(step);
+    imageSize = sizeInput.valueAsNumber;
+  };
   let exporting = $state(false);
   const disabled = $derived(exporting || !!validatedState.current.error);
 
@@ -89,38 +97,68 @@
 </script>
 
 <Dialog.Root>
-  <Dialog.Trigger class={buttonVariants({ variant: 'accent', size: 'sm' })}
-    ><Download /><span>导出</span></Dialog.Trigger>
+  <Tooltip.Root>
+    <Tooltip.Trigger>
+      {#snippet child({ props })}
+        <Dialog.Trigger
+          {...props}
+          aria-label="导出"
+          class={buttonVariants({ variant: 'ghost', size: 'icon', class: 'export-trigger' })}
+          ><Download /></Dialog.Trigger>
+      {/snippet}
+    </Tooltip.Trigger>
+    <Tooltip.Content strategy="fixed" side="bottom" sideOffset={tipOffset}>导出</Tooltip.Content>
+  </Tooltip.Root>
   <Dialog.Content
-    class="sm:max-w-md"
+    workspace
+    icon={Download}
+    class="max-w-md"
     heading="导出图表"
     description="在本机生成图片，字体与图标随文件保存。">
-    <div class="flex flex-col gap-5 py-2">
-      <div class="flex flex-col gap-3">
-        <span class="text-xs font-medium">图片尺寸</span>
+    <div class="flex flex-col gap-4">
+      <fieldset class="min-w-0">
+        <legend class="mb-2 text-sm font-medium">图片尺寸</legend>
         <ToggleGroup
           bind:value={imageSizeMode}
           options={{ auto: '自动', width: '指定宽度', height: '指定高度' }} />
-        {#if imageSizeMode !== 'auto'}<label class="flex items-center gap-3 text-xs"
-            ><Input
-              type="number"
-              min="3"
-              max="10000"
-              bind:value={imageSize}
-              aria-label="导出尺寸" />像素</label
-          >{/if}
+        {#if imageSizeMode !== 'auto'}
+          <div class="mt-3 flex items-center gap-2">
+            <label class="relative min-w-0 flex-1">
+              <Input
+                type="number"
+                min="3"
+                max="10000"
+                class="pr-14"
+                bind:ref={sizeInput}
+                bind:value={imageSize}
+                aria-label="导出尺寸" />
+              <span class="pointer-events-none absolute inset-y-0 right-4 flex items-center text-xs"
+                >像素</span>
+            </label>
+            <Button
+              variant="outline"
+              class="size-11 p-0"
+              aria-label="减小尺寸"
+              onclick={() => stepSize(-1)}><Minus class="size-4" /></Button>
+            <Button
+              variant="outline"
+              class="size-11 p-0"
+              aria-label="增大尺寸"
+              onclick={() => stepSize(1)}><Plus class="size-4" /></Button>
+          </div>
+        {/if}
+      </fieldset>
+      <div class="export-actions grid auto-cols-fr grid-flow-col gap-2">
+        <Button onclick={() => exportDiagram('png')} {disabled} data-testid={TID.downloadPNG}>
+          <ImageIcon />保存 PNG
+        </Button>
+        <Button onclick={() => exportDiagram('svg')} {disabled} data-testid={TID.downloadSVG}>
+          <FileImage />保存 SVG
+        </Button>
+        {#if typeof ClipboardItem !== 'undefined'}
+          <Button onclick={() => exportDiagram('clipboard')} {disabled}><Copy />复制图片</Button>
+        {/if}
       </div>
-      <div class="grid grid-cols-2 gap-3">
-        <Button onclick={() => exportDiagram('png')} {disabled} data-testid={TID.downloadPNG}
-          ><ImageIcon />保存 PNG</Button>
-        <Button onclick={() => exportDiagram('svg')} {disabled} data-testid={TID.downloadSVG}
-          ><FileImage />保存 SVG</Button>
-      </div>
-      {#if typeof ClipboardItem !== 'undefined'}<Button
-          variant="outline"
-          onclick={() => exportDiagram('clipboard')}
-          {disabled}><Copy />复制图片</Button
-        >{/if}
       {#if exporting}<p role="status" class="text-center text-xs text-muted-foreground">
           正在生成图片…
         </p>{/if}
