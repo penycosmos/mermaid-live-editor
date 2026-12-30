@@ -51,6 +51,7 @@ test.describe('本地历史', () => {
     await page.locator('#saveHistory').click();
     await expect(page.locator('#downloadHistory')).toBeVisible();
     await expect(page.locator('.history-heading')).toHaveCSS('height', '56px');
+    await page.getByRole('button', { name: '展开顶部工具栏' }).click();
     const icons = page.locator(
       '.history-tabs button, .history-tools button, .brand-actions button'
     );
@@ -239,6 +240,7 @@ test.describe('触控横竖屏切换', () => {
     await page.getByRole('button', { name: '本地历史', exact: true }).tap();
     const panel = page.locator('.panel-drawer');
     await expect(panel).toHaveClass(/panel-desktop/);
+    await page.getByRole('button', { name: '展开顶部工具栏' }).tap();
     await page.getByRole('button', { name: '导出', exact: true }).tap();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: '关闭', exact: true }).tap();

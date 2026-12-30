@@ -58,6 +58,7 @@ test('canvas-first workspace keeps all panels usable and local', async ({ page }
   await expect
     .poll(async () => (await page.locator('#view').boundingBox())?.width)
     .toBe(fullCanvasWidth);
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   await page.getByRole('button', { name: '本地链接与嵌入' }).click();
   await expect(page.getByTestId(TID.embedSnippet)).toHaveValue(new RegExp(`${appOrigin}/embed`));
   await page.keyboard.press('Escape');
@@ -91,6 +92,7 @@ test('opens and saves mmd source, preserves config and backs up the previous dia
   expect(
     previous.some((entry: { state: { code: string } }) => entry.state.code === defaultState.code)
   ).toBe(true);
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   const pending = page.waitForEvent('download');
   await page.getByRole('button', { name: '保存源码', exact: true }).click();
   const download = await pending;
@@ -163,6 +165,7 @@ test('exports a self-contained SVG with local icon fonts', async ({ page }, test
   const external = await auditNetwork(page);
   await page.goto('/edit');
   await expect(page.locator('#view svg')).toBeVisible();
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   await page.getByRole('button', { name: '导出', exact: true }).click();
   const pending = page.waitForEvent('download');
   await page.getByTestId(TID.downloadSVG).click();
@@ -225,6 +228,7 @@ test('明暗主题下三侧留空，悬浮玻璃共享画板，导出入口静�
   await page.goto('/edit');
   await expect(page.locator('#view .nodes')).toBeVisible();
   const board = page.locator('.workspace');
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   const trigger = page.getByRole('button', { name: '导出', exact: true });
   for (const color of ['rgb(245, 249, 255)', 'rgb(17, 22, 36)']) {
     await expect(board).toHaveCSS('background-color', color);
@@ -419,6 +423,7 @@ test('透明画布仅用全局网格，自定义底色沿用同一玻璃透明�
   await expect(view).toHaveCSS('background-color', 'rgb(0, 0, 0)');
   await expectGlassOpacity(page);
   await open('#fff');
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   await page.getByTestId(TID.themeToggleButton).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   await expect(view).toHaveCSS('background-color', 'rgb(255, 255, 255)');
@@ -432,6 +437,7 @@ test('fits narrow screens, supports dark mode and independently scrolling code',
   await page.goto('/edit');
   await expect(page.locator('#view svg')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   const brand = await page.locator('.brand-mark').boundingBox();
   const firstAction = await page.getByRole('button', { name: '新建图表' }).boundingBox();
   expect(firstAction?.x).toBeGreaterThan((brand?.x ?? 0) + (brand?.width ?? 0));
@@ -596,6 +602,7 @@ test('链接与导出弹窗保持画板原色，窄屏键盘和外部点击可�
   await page.setViewportSize({ width: 320, height: 568 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/edit');
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   for (const name of ['本地链接与嵌入', '导出']) {
     const trigger = page.getByRole('button', { name, exact: true });
     await trigger.click();

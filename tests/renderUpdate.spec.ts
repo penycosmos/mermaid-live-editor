@@ -60,6 +60,7 @@ for (const rough of [false, true]) {
     expect(await paths()).toEqual(strokes);
     expect(await viewport.getAttribute('transform')).toEqual(matrix);
 
+    await page.getByRole('button', { name: '展开顶部工具栏' }).click();
     await page.getByRole('button', { name: '导出', exact: true }).click();
     const pending = page.waitForEvent('download');
     await page.getByTestId(TID.downloadSVG).click();

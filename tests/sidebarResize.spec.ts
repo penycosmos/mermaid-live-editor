@@ -65,7 +65,9 @@ test('sidebar divider follows the mouse in both directions after opening and reo
 test('工具栏悬浮在完整画布上，面板开合不留下占位', async ({ page }) => {
   for (const viewport of [
     { width: 1280, height: 720 },
-    { width: 390, height: 844 }
+    { width: 390, height: 844 },
+    { width: 667, height: 375 },
+    { width: 568, height: 320 }
   ]) {
     await page.setViewportSize(viewport);
     await page.goto('/edit');
@@ -82,6 +84,11 @@ test('工具栏悬浮在完整画布上，面板开合不留下占位', async ({
     if (!zoom) throw new Error('缺少缩放工具');
     expect(zoom.x).toBeGreaterThanOrEqual(bounds.x + bounds.width);
     expect(zoom.x + zoom.width).toBeLessThanOrEqual(viewport.width);
+    expect(zoom.y + zoom.height / 2).toBeCloseTo(viewport.height / 2, 0);
+    const mode = await page.locator('.mode-readout').boundingBox();
+    if (!mode) throw new Error('缺少帧率工具');
+    expect(zoom.x + zoom.width).toBeCloseTo(mode.x + mode.width, 0);
+    expect(zoom.y + zoom.height).toBeLessThanOrEqual(mode.y);
     expect(
       await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('#view'), {
         x: bounds.x + 8,
@@ -98,6 +105,7 @@ test('工具栏悬浮在完整画布上，面板开合不留下占位', async ({
     await page.getByRole('button', { name: '收起侧栏' }).click();
     await expect(page.locator('#workspace-panel')).toBeHidden();
     await expect.poll(() => view.boundingBox()).toEqual(bounds);
+    await expect.poll(() => page.locator('.zoom-dock').boundingBox()).toEqual(zoom);
   }
 });
 
@@ -106,6 +114,7 @@ test('跨过手机断点时保留同一个画布并适配当前可用范围', as
   await page.goto('/edit');
   const nodes = page.locator('#view .nodes');
   await expect(nodes).toBeVisible();
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   const original = await nodes.elementHandle();
   for (const viewport of [
     { width: 320, height: 568 },

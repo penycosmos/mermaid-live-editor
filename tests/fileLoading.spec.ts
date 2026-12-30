@@ -53,7 +53,10 @@ const storedCode = (page: Page) =>
 for (const operation of ['new', 'template', 'history', 'typing']) {
   test(`a pending file cannot replace a later ${operation} operation`, async ({ page }) => {
     await selectFile(page, 'pending-old.mmd');
-    if (operation === 'new') await page.getByRole('button', { name: '新建图表' }).click();
+    if (operation === 'new') {
+      await page.getByRole('button', { name: '展开顶部工具栏' }).click();
+      await page.getByRole('button', { name: '新建图表' }).click();
+    }
     if (operation === 'template') {
       await page.getByRole('button', { name: '图表模板', exact: true }).click();
       await page.getByRole('button', { name: '时序图', exact: true }).click();
@@ -100,6 +103,7 @@ test('view and theme changes do not cancel a pending file or reset its config', 
 }) => {
   await selectFile(page, 'pending-source.mmd');
   await page.getByRole('button', { name: '背景网格', exact: true }).click();
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   await page.getByRole('button', { name: '切换为深色主题' }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
   const config = await page.evaluate(

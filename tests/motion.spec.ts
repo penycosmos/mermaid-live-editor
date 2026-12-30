@@ -26,6 +26,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await page.mouse.up();
       await expect(card).toHaveAttribute('aria-pressed', 'true');
 
+      await page.getByRole('button', { name: '展开顶部工具栏' }).click();
       const trigger = page.getByRole('button', { name: '导出', exact: true });
       await trigger.click();
       const dialog = page.getByRole('dialog');
@@ -60,8 +61,13 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       const reduced = reducedMotion === 'reduce';
       await expect(mark).toHaveCSS('animation-name', reduced ? 'none' : 'brand-float');
       if (!reduced) await expect(mark).toHaveCSS('animation-iteration-count', 'infinite');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.locator('.brand-actions')).toBeHidden();
       await toggle.hover();
       await expect(mark).toHaveCSS('scale', reduced ? 'none' : '1.1');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.locator('.brand-actions')).toBeVisible();
       await toggle.click();
       await page.mouse.move(600, 300);
       await expect(page.locator('.brand-tools')).toHaveCSS('width', '52px');

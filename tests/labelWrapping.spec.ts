@@ -70,6 +70,7 @@ test('readonly, embed and downloaded SVG retain manual line breaks without custo
     await page.goto(`/${route}#${state}`);
     await expectManualLineBreaks(page, route === 'embed' ? '#embed-view' : '#view');
   }
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   await page.getByRole('button', { name: '导出', exact: true }).click();
   const pending = page.waitForEvent('download');
   await page.getByTestId(TID.downloadSVG).click();

@@ -178,10 +178,11 @@ button {
   --glass-edge: #77b6e375;
 }
 .workspace {
+  --workspace-inset: 24px;
   --glass-grid: none;
   background: var(--background) var(--glass-grid) 0 0 / 22px 22px;
   color: var(--foreground);
-  padding: 24px;
+  padding: var(--workspace-inset);
   gap: 16px;
 }
 .workspace.show-grid {
@@ -194,8 +195,11 @@ button {
   --muted-foreground: var(--glass-ink);
   --accent-ink: var(--glass-active);
   --ring: var(--glass-active);
-  color: var(--glass-ink);
   position: relative;
+}
+.glass,
+.panel-drawer :is(.monaco-editor .find-widget, .cm-panels:has(> .cm-search:only-child)) {
+  color: var(--glass-ink);
   border-radius: var(--glass-radius);
   background: color-mix(in srgb, var(--glass-tint) var(--glass-opacity), transparent);
   box-shadow:
@@ -204,7 +208,8 @@ button {
     inset 0 0 8px -3px var(--glass-edge),
     0 1px 2px var(--glass-shadow),
     0 6px 18px -5px var(--glass-shadow);
-  backdrop-filter: blur(var(--frost)) saturate(1.4) var(--glass-lighting);
+  --glass-filter: blur(var(--frost)) saturate(1.4) var(--glass-lighting);
+  backdrop-filter: var(--glass-filter);
 }
 .panel-mobile {
   position: absolute;
@@ -226,6 +231,106 @@ button {
 }
 .panel-drawer :is(.monaco-editor, .monaco-editor-background, .monaco-editor .margin, .cm-editor) {
   background-color: transparent !important;
+}
+/* Nested backdrop filters leave code visible through Monaco's floating controls. */
+.panel-drawer:has(.editor-tabs):has(#editor .find-widget.visible) {
+  backdrop-filter: none;
+}
+.panel-drawer:has(.editor-tabs):has(#editor .find-widget.visible)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  backdrop-filter: var(--glass-filter);
+}
+.panel-drawer :is(.monaco-editor .find-widget, .cm-panels:has(> .cm-search:only-child)) {
+  --frost: 12px;
+  border: none;
+}
+#editor .find-widget {
+  --replace-toggle-size: 25px;
+  --vscode-input-background: color-mix(in srgb, var(--glass-hover) 50%, transparent);
+  --vscode-input-foreground: var(--glass-ink);
+  --vscode-input-border: var(--glass-edge);
+  --vscode-focusBorder: var(--accent);
+  --vscode-toolbar-hoverBackground: var(--glass-hover);
+  --vscode-inputOption-hoverBackground: var(--glass-hover);
+  --vscode-editorWidget-resizeBorder: transparent;
+}
+#editor .find-widget .monaco-inputbox {
+  border-radius: var(--radius);
+}
+#editor .find-widget .monaco-inputbox :is(.input, .mirror) {
+  padding-left: 8px;
+}
+/* Monaco's 170px collapsed layout leaves just 27px for replacement text. */
+#editor .find-widget.narrow-find-widget {
+  right: 8px !important;
+  max-width: calc(100% - 12px) !important;
+}
+#editor .find-widget.narrow-find-widget .replace-part {
+  margin-right: 4px;
+}
+#editor .find-widget.narrow-find-widget .replace-part .monaco-findInput {
+  flex: 1;
+}
+#editor .find-widget .button.toggle {
+  inset: 4px auto 4px 4px;
+  width: var(--replace-toggle-size);
+  height: auto;
+}
+#editor .find-widget > :is(.find-part, .replace-part) {
+  /* The widget already supplies 4px of padding before the toggle. */
+  margin-left: calc(var(--replace-toggle-size) + 4px);
+}
+.panel-drawer .cm-editor .cm-search {
+  padding: 6px 32px 6px 10px;
+  font-family: var(--font-sans);
+}
+.panel-drawer .cm-editor .cm-search :is(.cm-button, .cm-textfield, label) {
+  font-size: 12px;
+}
+.panel-drawer .cm-editor .cm-search :is(.cm-button, .cm-textfield) {
+  background: color-mix(in srgb, var(--glass-hover) 50%, transparent);
+  border: 1px solid var(--glass-edge);
+  color: inherit;
+  padding: 4px 8px;
+}
+.panel-drawer .cm-editor .cm-search .cm-textfield {
+  width: clamp(84px, 100% - 170px, 40%);
+  border-radius: var(--radius);
+}
+.panel-drawer .cm-editor .cm-search label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+.panel-drawer .cm-editor .cm-search :focus-visible {
+  outline-offset: -1px;
+}
+.panel-drawer .cm-editor .cm-search button[name='close'] {
+  top: 6px;
+  width: 30px;
+  height: 30px;
+  font-size: 18px;
+}
+/* Leave the code and syntax error visible even with the search panel open. */
+@media (height < 36rem) and (orientation: landscape) {
+  .editor-body:has(.cm-search) {
+    padding-bottom: 4px;
+  }
+  .panel-drawer .cm-editor:has(.cm-search) {
+    flex-direction: row;
+  }
+  .panel-drawer .cm-editor:has(.cm-search) .cm-scroller {
+    flex: 1;
+  }
+  .panel-drawer .cm-panels:has(> .cm-search:only-child) {
+    width: min(56%, 360px);
+    overflow: auto;
+  }
 }
 @property --thumb-alpha {
   syntax: '<number>';
@@ -293,13 +398,14 @@ button {
 }
 @supports (backdrop-filter: url('#glass-bar')) {
   .glass {
-    backdrop-filter: blur(var(--frost)) var(--lens) saturate(1.65) var(--glass-lighting);
+    --glass-filter: blur(var(--frost)) var(--lens) saturate(1.65) var(--glass-lighting);
   }
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .glass {
+  .glass,
+  .panel-drawer :is(.monaco-editor .find-widget, .cm-panels:has(> .cm-search:only-child)) {
     background: var(--card);
-    backdrop-filter: none;
+    --glass-filter: none;
     outline: 1px solid var(--border);
   }
 }
@@ -563,7 +669,7 @@ button {
   place-items: center;
   pointer-events: none;
   top: 50%;
-  right: calc(-1 * var(--zoom-space));
+  right: var(--workspace-inset);
   transform: translateY(-50%);
 }
 .canvas-shell[inert] .zoom-dock {
@@ -703,6 +809,10 @@ button {
 .rail-tools::before,
 .rail-tools button::before {
   content: '';
+}
+.rail-tools::before,
+.rail-tools button::before,
+.rail-tools button::after {
   position: absolute;
   pointer-events: none;
   inset-inline: var(--inset);
@@ -719,7 +829,8 @@ button {
 .rail-tools:has(.rail-button[aria-pressed='true'])::before {
   opacity: 1;
 }
-.rail-tools button::before {
+.rail-tools button::before,
+.rail-tools button::after {
   z-index: -1;
 }
 .rail-tools [data-state='on']::before {
@@ -737,6 +848,8 @@ button {
   border-bottom-right-radius: 0;
 }
 .glass :is(button, a, [role='menuitem']):not(:where(#editor *)),
+#editor :is(button, [role='button'], .monaco-custom-toggle),
+.panel-drawer .cm-editor .cm-search button,
 .editor-tabs {
   border-radius: var(--glass-radius);
 }
@@ -752,13 +865,23 @@ button {
   .rail-tools button:hover::before {
     background-color: var(--glass-hover);
   }
+  /* Hover stays round above the uninterrupted two-button selection. */
+  .rail-tools:has([data-state='on'] + [data-state='on']) [data-state='on']:hover {
+    &::before {
+      background-color: var(--selected-fill);
+    }
+    &::after {
+      content: '';
+      background-color: var(--glass-hover);
+    }
+  }
   .history-tabs [aria-selected='true']:hover {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
   }
 }
 @media (width < 48rem) {
   .workspace {
-    padding: 6px;
+    --workspace-inset: 6px;
     gap: 6px;
   }
   .workspace-header {
@@ -825,12 +948,11 @@ button {
     padding-top: 4px;
   }
 }
-@media (height < 23rem) and (width < 48rem) {
+/* Keep the centered rail clear of the two-row phone footer. */
+@media (height < 27rem) and (width < 48rem), (height < 20rem) {
   .zoom-position {
     --rail-width: 88px;
     --rail-height: 88px;
-    top: 0;
-    transform: none;
   }
   .zoom-controls {
     display: grid;
@@ -841,6 +963,12 @@ button {
   }
   .canvas-shell {
     --zoom-space: 96px;
+  }
+}
+@media (height < 20rem) and (width < 48rem) {
+  .zoom-position {
+    /* Reserve the 108px footer, 4px inset and half the compact rail. */
+    top: calc(100% - 160px);
   }
 }
 /* transitions.dev — button press, modal, dropdown, panel reveal and page slide */

@@ -95,6 +95,7 @@ test('remembers separate choices after reload, new diagram and mobile selection'
   await expect.poll(async () => (await colors(page)).text).toBe('rgb(32, 41, 54)');
   await page.reload();
   await expect.poll(async () => (await colors(page)).text).toBe('rgb(32, 41, 54)');
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   await page.getByRole('button', { name: '新建图表', exact: true }).click();
   await expect.poll(async () => (await colors(page)).text).toBe('rgb(32, 41, 54)');
   await page.setViewportSize({ width: 390, height: 844 });
@@ -130,6 +131,7 @@ test('readonly link, exports and both embed formats retain the selected appearan
   expect((await colors(page)).fills).toEqual(expected.fills);
   await page.keyboard.press('Escape');
 
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   await page.getByRole('button', { name: '本地链接与嵌入', exact: true }).click();
   const shared = new URL(await page.getByRole('dialog').locator('input[type="url"]').inputValue());
   const viewer = await context.newPage();
@@ -257,6 +259,7 @@ for (const [name, code, marker] of [
 test('点击卡片立即换色，跟随系统时选同色系保留跟随，跨色系切换外观', async ({ page }) => {
   await page.goto('/edit');
   const view = page.locator('#view');
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   const toggle = page.getByTestId(TID.themeToggleButton);
   await page.getByRole('button', { name: '图表主题', exact: true }).click();
   await expect(page.getByRole('button', { name: /主题：默认$/ })).toHaveCount(0);
@@ -272,6 +275,7 @@ test('点击卡片立即换色，跟随系统时选同色系保留跟随，跨�
 
   await page.reload();
   await expect(view).toHaveCSS('background-color', 'rgb(40, 44, 52)');
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   await toggle.click();
   await expect(view).toHaveCSS('background-color', 'rgb(253, 246, 227)');
   await toggle.click();
@@ -349,6 +353,7 @@ for (const htmlLabels of [true, false]) {
       );
     }
 
+    await page.getByRole('button', { name: '展开顶部工具栏' }).click();
     await page.getByRole('button', { name: '导出', exact: true }).click();
     const pending = page.waitForEvent('download');
     await page.getByTestId(TID.downloadSVG).click();
@@ -458,6 +463,7 @@ for (const htmlLabels of [true, false]) {
       }
     };
     await check(page);
+    await page.getByRole('button', { name: '展开顶部工具栏' }).click();
     await page.getByRole('button', { name: '导出', exact: true }).click();
     const pending = page.waitForEvent('download');
     await page.getByTestId(TID.downloadSVG).click();

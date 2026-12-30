@@ -129,6 +129,7 @@ base.describe('Embed page', () => {
 editorTest.describe('Share dialog embed section', () => {
   editorTest('should only offer the live editor link and the embed', async ({ editPage, page }) => {
     void editPage;
+    await page.getByRole('button', { name: '展开顶部工具栏' }).click();
     await page.getByRole('button', { name: '本地链接与嵌入' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: '当前图表链接' })).toBeVisible();
@@ -139,6 +140,7 @@ editorTest.describe('Share dialog embed section', () => {
 
   editorTest('should offer iframe and web component snippets', async ({ editPage, page }) => {
     void editPage;
+    await page.getByRole('button', { name: '展开顶部工具栏' }).click();
     await page.getByRole('button', { name: '本地链接与嵌入' }).click();
     const snippet = page.getByTestId(TID.embedSnippet);
     await expect(snippet).toBeVisible();
@@ -153,6 +155,7 @@ editorTest.describe('Share dialog embed section', () => {
 base('分享设置同步到预览、网页组件和 iframe', async ({ page }) => {
   await page.goto('/edit');
   await expect(page.locator('#view svg')).toBeVisible();
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   await page.getByRole('button', { name: '本地链接与嵌入' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('图表主题').selectOption('forest');

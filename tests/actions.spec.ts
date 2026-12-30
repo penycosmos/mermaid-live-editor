@@ -138,6 +138,7 @@ test('手绘 PNG 的文字横向位置与画板一致', async ({ page }, testInf
       Reflect.apply(drawImage, this, [image, ...coordinates]);
     };
   });
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   await page.getByRole('button', { name: '导出', exact: true }).click();
   const pending = page.waitForEvent('download');
   await page.getByTestId(TID.downloadPNG).click();

@@ -43,7 +43,13 @@ export class EditorPage {
     await this.page.keyboard.press('Backspace');
   }
 
+  async openHeader() {
+    const toggle = this.page.locator('.brand-toggle');
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  }
+
   async toggleActions() {
+    await this.openHeader();
     await this.page.getByRole('button', { name: '导出', exact: true }).click();
   }
 
@@ -102,6 +108,7 @@ export class EditorPage {
   }
 
   async toggleTheme() {
+    await this.openHeader();
     await this.page.getByTestId(TID.themeToggleButton).click();
   }
 

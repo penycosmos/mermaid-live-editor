@@ -80,7 +80,7 @@
   // On narrow screens allow room for the filename and the footer readouts.
   const tipOffset = $derived(isMobile ? 34 : 4);
   const dockTipOffset = $derived(isMobile ? 64 : 4);
-  let folded = $state(false);
+  let folded = $state(true);
   let focusView = $state(false);
   const toggleHeader = (event: MouseEvent) => {
     folded = !folded;
@@ -434,7 +434,7 @@
       reset={() => panZoomState.reset()}>
       <View bind:this={diagramView} {panZoomState} shouldShowGrid={false} onFrame={countFrame} />
     </DiagramContextMenu>
-    <div class="zoom-position absolute">
+    <div class="zoom-position fixed">
       <div class="glass zoom-dock p-1">
         <PanZoomToolbar {panZoomState} {focusView} onFocusView={toggleFocus} />
       </div>

@@ -13,6 +13,7 @@ test('downloaded SVG and PNG preserve the local SVG image viewport', async ({ pa
     })}`
   );
   await expect(page.locator('#view image')).toBeVisible();
+  await page.getByRole('button', { name: '展开顶部工具栏' }).click();
   await page.getByRole('button', { name: '导出', exact: true }).click();
   const files: Record<string, string> = {};
   for (const [format, id] of [

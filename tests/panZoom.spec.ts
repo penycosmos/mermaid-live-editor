@@ -298,6 +298,7 @@ for (const renderMode of ['crisp', 'smooth']) {
       expect(await originalSvg.evaluate((svg) => svg.isConnected)).toBe(true);
 
       await expect.poll(() => deserializeState(new URL(page.url()).hash.slice(1))).toEqual(saved);
+      await page.getByRole('button', { name: '展开顶部工具栏' }).click();
       await page.getByRole('button', { name: '本地链接与嵌入', exact: true }).click();
       const shared = new URL(
         await page.getByRole('dialog').locator('input[type="url"]').inputValue()
@@ -498,6 +499,7 @@ for (const renderMode of ['crisp', 'smooth']) {
     await expect(page.locator('.svg-pan-zoom_viewport')).toBeVisible({ timeout: 15_000 });
     if (renderMode === 'crisp')
       await page.getByRole('button', { name: '缩放显示模式', exact: true }).click();
+    await page.getByRole('button', { name: '展开顶部工具栏' }).click();
     await page.getByRole('button', { name: '导出', exact: true }).click();
     const download = page.waitForEvent('download');
     await page.getByTestId(TID.downloadSVG).evaluate(async (button) => {
